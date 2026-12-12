@@ -35,6 +35,7 @@
     "physics_staff.GuiGraphicsMixin",
     "shader_compat.GhostBlockRendererMixin",
     "ponder.PonderLocalizationMixin",
+    "ponder.EntityBlockLayerMixin",
     "ponder.PonderSceneMixin",
     "ponder.PonderSceneTransformMixin",
     "ponder.TextWindowElementMixin",
