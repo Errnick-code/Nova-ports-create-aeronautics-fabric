@@ -1,10 +1,17 @@
 package dev.ryanhcode.sable.util;
 
+import dev.ryanhcode.sable.Sable;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.filefix.access.FileRelation;
 import net.minecraft.util.filefix.operations.FileFixOperation;
 import net.minecraft.util.filefix.operations.FileFixOperations;
 import net.minecraft.util.filefix.operations.Move;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.storage.LevelResource;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -48,6 +55,30 @@ public final class LegacyWorldFileFixes {
                 FileFixOperations.applyInFolders(FileRelation.DIMENSIONS_DATA, List.copyOf(moves)),
                 FileFixOperations.groupMove(OLD_TO_NEW_DATA, moves)
         );
+    }
+
+    /**
+     * Runtime fallback for worlds that were already upgraded by an earlier port build:
+     * the one-time file fix only runs through the vanilla upgrader, so a world whose
+     * DataVersion is already current but whose saved data still sits at the legacy
+     * {@code data/<id>.dat} path would silently lose it. Moves the file to the current
+     * {@code data/<namespace>/<id>.dat} location when the current file does not exist.
+     */
+    public static void migrateSavedDataFileIfNeeded(final ServerLevel level, final String namespace, final String fileId) {
+        try {
+            final Path dimensionFolder = DimensionType.getStorageFolder(level.dimension(), level.getServer().getWorldPath(LevelResource.ROOT));
+            final Path dataFolder = dimensionFolder.resolve("data");
+            final Path legacyFile = dataFolder.resolve(fileId + ".dat");
+            final Path currentFile = dataFolder.resolve(namespace).resolve(fileId + ".dat");
+
+            if (!Files.isRegularFile(currentFile) && Files.isRegularFile(legacyFile)) {
+                Files.createDirectories(currentFile.getParent());
+                Files.move(legacyFile, currentFile);
+                Sable.LOGGER.info("Migrated legacy saved data file {} -> {}/{}", legacyFile.getFileName(), namespace, currentFile.getFileName());
+            }
+        } catch (final IOException e) {
+            Sable.LOGGER.warn("Failed to migrate legacy saved data file {}: {}", fileId, e.toString());
+        }
     }
 
     /** Moves a per-dimension folder (e.g. Sable's {@code sublevels}) along with its dimension. */

@@ -58,8 +58,16 @@ public class SubLevelEntityCollision {
                 collisionInfo.verticalCollisionBelow = true;
                 collisionInfo.verticalCollision = true;
                 collisionInfo.trackingSubLevel = trackingSubLevel;
-                if (entity.getDeltaMovement().y < 0) {
-                    entity.setDeltaMovement(entity.getDeltaMovement().multiply(1.0, 0.0, 1.0));
+
+                // Clear velocity into the support along the sub-level's own up axis, not
+                // world Y: on a tilted or floating body, gravity penetration accumulates
+                // along the body's up and would otherwise release as a launch at the edge.
+                final Vector3d existingDeltaMovement = JOMLConversion.toJOML(entity.getDeltaMovement(), new Vector3d());
+                final Vector3d entityUp = trackingSubLevel.logicalPose().orientation().transform(new Vector3d(0.0, 1.0, 0.0));
+                final double velocityIntoSupport = existingDeltaMovement.dot(entityUp);
+                if (velocityIntoSupport < 0.0) {
+                    existingDeltaMovement.fma(-velocityIntoSupport, entityUp);
+                    entity.setDeltaMovement(JOMLConversion.toMojang(existingDeltaMovement));
                 }
             }
             return collisionInfo;

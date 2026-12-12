@@ -3,8 +3,10 @@ package dev.eriksonn.aeronautics.content.blocks.hot_air.balloon.effect;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.eriksonn.aeronautics.config.AeroConfig;
 import dev.eriksonn.aeronautics.Aeronautics;
+import dev.eriksonn.aeronautics.content.blocks.hot_air.BlockEntityLiftingGasProvider;
 import dev.eriksonn.aeronautics.content.blocks.hot_air.balloon.Balloon;
 import dev.eriksonn.aeronautics.content.blocks.hot_air.balloon.ClientBalloon;
+import dev.simulated_team.simulated.content.physics_staff.OptionalShaderMods;
 import dev.eriksonn.aeronautics.content.blocks.hot_air.balloon.map.BalloonMap;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
@@ -17,6 +19,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
@@ -43,6 +46,10 @@ public class ClientBalloonEffectRenderer {
 
     public static void render(final PoseStack poseStack, final float partialTick) {
         if (!AeroConfig.client().enableHotAirRendering.get()) return;
+
+        // With an Iris shader pack active the vanilla translucent draw would land in the
+        // pack's frame; upstream disables the effect in that case.
+        if (OptionalShaderMods.isShaderPackActive()) return;
 
         final Minecraft mc = Minecraft.getInstance();
         final ClientLevel level = mc.level;
@@ -78,7 +85,15 @@ public class ClientBalloonEffectRenderer {
                 poseStack.translate(origin.getX() - cam.x, origin.getY() - cam.y, origin.getZ() - cam.z);
             }
 
-            region.render(poseStack.last(), buffers.getBuffer(SIDES), scroll, SIDE_ALPHA);
+            // Heat shimmer only inside the filled part of the balloon (upstream CutoffY).
+            float filledPercent = 0.0f;
+            for (final BlockEntityLiftingGasProvider heater : balloon.getHeaters()) {
+                filledPercent = Math.max(filledPercent, (float) heater.getClientPredictedVolume() / balloon.getCapacity());
+            }
+            filledPercent = Mth.clamp(filledPercent, 0.0f, 1.0f);
+            final float cutoffY = (1.0f - filledPercent) * (balloon.getHeight() + 1.0f);
+
+            region.render(poseStack.last(), buffers.getBuffer(SIDES), scroll, SIDE_ALPHA, cutoffY);
             poseStack.popPose();
             drew = true;
         }

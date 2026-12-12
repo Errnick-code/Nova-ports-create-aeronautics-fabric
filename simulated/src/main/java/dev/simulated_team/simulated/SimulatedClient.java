@@ -7,6 +7,7 @@ import com.zurrtum.create.client.content.redstone.link.LinkBehaviour;
 import com.zurrtum.create.client.content.kinetics.transmission.SplitShaftVisual;
 import com.zurrtum.create.client.foundation.blockEntity.behaviour.audio.KineticAudioBehaviour;
 import com.zurrtum.create.client.flywheel.lib.visualization.SimpleBlockEntityVisualizer;
+import com.zurrtum.create.client.content.contraptions.wrench.RadialWrenchMenu;
 import com.zurrtum.create.client.foundation.item.ItemDescription;
 import dev.simulated_team.simulated.client.BlockPropertiesTooltip;
 import dev.simulated_team.simulated.compat.create.LegacyCustomKineticTooltipBehaviour;
@@ -81,10 +82,17 @@ public class SimulatedClient {
         SimPartialModels.init();
         BlockPropertiesTooltip.init();
         SimResourceManagers.init();
+        registerRadialWrenchMenuBlacklist();
 
         PonderIndex.addPlugin(new SimPonderPlugin());
 
         SuperByteBufferCache.getInstance().registerCompartment(SteeringWheelRenderer.STEERING_WHEEL);
+    }
+
+    private static void registerRadialWrenchMenuBlacklist() {
+        RadialWrenchMenu.registerBlacklistedBlock(SimBlocks.SWIVEL_BEARING.getId());
+        RadialWrenchMenu.registerBlacklistedBlock(SimBlocks.SWIVEL_BEARING_LINK_BLOCK.getId());
+        RadialWrenchMenu.registerBlacklistedBlock(SimBlocks.PAIRED_DOCKING_CONNECTOR.getId());
     }
 
     /**

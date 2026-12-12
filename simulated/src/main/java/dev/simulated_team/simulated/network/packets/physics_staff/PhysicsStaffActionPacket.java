@@ -53,8 +53,7 @@ public class PhysicsStaffActionPacket implements CustomPacketPayload {
         final ServerLevel level = (ServerLevel) context.level();
         final Player player = context.player();
 
-        if (!PhysicsStaffItem.isHolding(player)) {
-            context.disconnect(Component.literal("Invalid packet"));
+        if (!validateWorthyness(context, player)) {
             return;
         }
 
@@ -80,5 +79,13 @@ public class PhysicsStaffActionPacket implements CustomPacketPayload {
                 otherPlayer.connection.send(beamPacket);
             }
         }
+    }
+
+    public static boolean validateWorthyness(final PacketContext context, final Player player) {
+        if (!PhysicsStaffItem.isHolding(player)) {
+            context.disconnect(Component.literal("Invalid packet"));
+            return false;
+        }
+        return true;
     }
 }

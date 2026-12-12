@@ -40,33 +40,11 @@ public class SablePhysicsCommands {
      * </ul>
      */
     public static void register(final LiteralArgumentBuilder<CommandSourceStack> sableBuilder, final CommandBuildContext buildContext) {
+        // Alias under the root as well as under /sable physics: players kept
+        // trying the shorter form and got "Incorrect argument".
+        sableBuilder.then(buildImpulseCommand());
         sableBuilder.then(Commands.literal("physics")
-                .then(Commands.literal("impulse")
-                        .then(Commands.argument("sub_level", SubLevelArgumentType.subLevels())
-                                .then(Commands.literal("linear")
-                                        .then(Commands.argument("impulse", Vec3ArgumentAbsolute.vec3())
-                                                .executes((ctx) ->
-                                                        SablePhysicsCommands.executeLinearImpulseCommand(ctx, true))
-                                                .then(Commands.literal("global")
-                                                        .executes((ctx) ->
-                                                                SablePhysicsCommands.executeLinearImpulseCommand(ctx, true)))
-                                                .then(Commands.literal("local")
-                                                        .executes((ctx) ->
-                                                                SablePhysicsCommands.executeLinearImpulseCommand(ctx, false)))
-                                        ))
-
-                                .then(Commands.literal("angular")
-                                        .then(Commands.argument("impulse", Vec3ArgumentAbsolute.vec3())
-                                                .executes((ctx) ->
-                                                        SablePhysicsCommands.executeAngularImpulseCommand(ctx, true))
-                                                .then(Commands.literal("global")
-                                                        .executes((ctx) ->
-                                                                SablePhysicsCommands.executeAngularImpulseCommand(ctx, true)))
-                                                .then(Commands.literal("local")
-                                                        .executes((ctx) ->
-                                                                SablePhysicsCommands.executeAngularImpulseCommand(ctx, false)))
-                                        ))
-                        ))
+                .then(buildImpulseCommand())
                 .then(Commands.literal("rotation")
                         .then(Commands.argument("sub_level", SubLevelArgumentType.subLevels())
                                 .then(wrapRotationWithMode(true))
@@ -94,6 +72,35 @@ public class SablePhysicsCommands {
                 )
         );
 
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> buildImpulseCommand() {
+        return Commands.literal("impulse")
+                .then(Commands.argument("sub_level", SubLevelArgumentType.subLevels())
+                        .then(Commands.literal("linear")
+                                .then(Commands.argument("impulse", Vec3ArgumentAbsolute.vec3())
+                                        .executes((ctx) ->
+                                                SablePhysicsCommands.executeLinearImpulseCommand(ctx, true))
+                                        .then(Commands.literal("global")
+                                                .executes((ctx) ->
+                                                        SablePhysicsCommands.executeLinearImpulseCommand(ctx, true)))
+                                        .then(Commands.literal("local")
+                                                .executes((ctx) ->
+                                                        SablePhysicsCommands.executeLinearImpulseCommand(ctx, false)))
+                                ))
+
+                        .then(Commands.literal("angular")
+                                .then(Commands.argument("impulse", Vec3ArgumentAbsolute.vec3())
+                                        .executes((ctx) ->
+                                                SablePhysicsCommands.executeAngularImpulseCommand(ctx, true))
+                                        .then(Commands.literal("global")
+                                                .executes((ctx) ->
+                                                        SablePhysicsCommands.executeAngularImpulseCommand(ctx, true)))
+                                        .then(Commands.literal("local")
+                                                .executes((ctx) ->
+                                                        SablePhysicsCommands.executeAngularImpulseCommand(ctx, false)))
+                                ))
+                );
     }
 
     private static Component getGlobalComponent(final boolean global) {
@@ -124,7 +131,7 @@ public class SablePhysicsCommands {
 
         SableCommandHelper.sendSuccessDescribingSubLevelsAtIndex("commands.sable.physics.impulse.linear.success", ctx, subLevels, 1,
                 getGlobalComponent(global), impulse.x + ", " + impulse.y + ", " + impulse.z);
-        return 0;
+        return subLevels.size();
     }
 
     private static int executeAngularImpulseCommand(final CommandContext<CommandSourceStack> ctx, final boolean global) throws CommandSyntaxException {
@@ -151,7 +158,7 @@ public class SablePhysicsCommands {
 
         SableCommandHelper.sendSuccessDescribingSubLevelsAtIndex("commands.sable.physics.impulse.angular.success", ctx, subLevels, 1,
                 getGlobalComponent(global), impulse.x + ", " + impulse.y + ", " + impulse.z);
-        return 0;
+        return subLevels.size();
     }
 
     private static ArgumentBuilder<CommandSourceStack, ?> wrapRotationWithMode(final boolean add) {
@@ -233,7 +240,7 @@ public class SablePhysicsCommands {
                     ctx, subLevels, 1,
                     getGlobalComponent(global), rotation2.x + ", " + rotation2.y);
         }
-        return 0;
+        return subLevels.size();
     }
 
     private static int executeAddTranslationCommand(final CommandContext<CommandSourceStack> ctx, final boolean global) throws CommandSyntaxException {
@@ -259,7 +266,7 @@ public class SablePhysicsCommands {
 
         SableCommandHelper.sendSuccessDescribingSubLevelsAtIndex("commands.sable.physics.translation.add.success", ctx, subLevels, 1,
                 getGlobalComponent(global), translation.x + ", " + translation.y + ", " + translation.z);
-        return 0;
+        return subLevels.size();
     }
 
     private static int executeSetTranslationCommand(final CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -277,7 +284,7 @@ public class SablePhysicsCommands {
         }
 
         SableCommandHelper.sendSuccessDescribingSubLevels("commands.sable.physics.translation.set.success", ctx, subLevels, translation.x + ", " + translation.y + ", " + translation.z);
-        return 0;
+        return subLevels.size();
     }
 
 }

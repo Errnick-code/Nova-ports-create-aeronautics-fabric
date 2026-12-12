@@ -144,6 +144,12 @@ public class GustEntity extends Entity {
     }
 
     @Override
+    protected @NotNull AABB makeBoundingBox(final Vec3 pos) {
+        final AABB boundingBox = this.getDimensions(this.getPose()).makeBoundingBox(pos);
+        return boundingBox.move(0, -boundingBox.getYsize() / 2.0, 0);
+    }
+
+    @Override
     public boolean hurtServer(final ServerLevel level, final DamageSource damageSource, final float amount) {
         return false;
     }

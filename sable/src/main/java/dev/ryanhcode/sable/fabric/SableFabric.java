@@ -10,9 +10,12 @@ import dev.ryanhcode.sable.index.SableAttributes;
 import dev.ryanhcode.sable.index.SableTicketTypes;
 import dev.ryanhcode.sable.network.tcp.SableTCPPacket;
 import dev.ryanhcode.sable.network.tcp.SableTCPPackets;
+import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.physics.config.FloatingBlockMaterialDataHandler;
 import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertiesDefinitionLoader;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -55,6 +58,21 @@ public final class SableFabric implements ModInitializer {
 
         ConfigRegistry.INSTANCE.register(Sable.MOD_ID, ModConfig.Type.COMMON, SableConfig.SPEC);
         ConfigRegistry.INSTANCE.register(Sable.MOD_ID, ModConfig.Type.SERVER, dev.ryanhcode.sable.SableServerConfig.SPEC);
+
+        // The SERVER config loads around server start; physics systems captured the
+        // substep count at initialize(), possibly before the config was loaded, so
+        // re-read it (and push it to the pipeline) once the server is started.
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            for (final net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
+                if (SubLevelContainer.getContainer(level) instanceof final ServerSubLevelContainer container) {
+                    final SubLevelPhysicsSystem physicsSystem = container.physicsSystem();
+                    if (physicsSystem != null) {
+                        physicsSystem.getConfig().updateFromConfig();
+                        physicsSystem.onConfigUpdated();
+                    }
+                }
+            }
+        });
     }
 
     private static <T extends SableTCPPacket> void registerPacket(final SableTCPPackets.Entry<T> entry) {

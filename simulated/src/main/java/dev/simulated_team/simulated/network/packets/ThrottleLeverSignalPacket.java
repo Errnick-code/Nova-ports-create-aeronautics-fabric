@@ -33,9 +33,9 @@ public record ThrottleLeverSignalPacket(BlockPos pos, int signal) implements Cus
         final BlockEntity blockEntity = level.getBlockEntity(this.pos);
 
         if (blockEntity instanceof final ThrottleLeverBlockEntity throttleLever) {
-            if (!BlockHoldInteraction.inInteractionRange(player, this.pos.getCenter(), 1)) return;
+            if (!BlockHoldInteraction.inInteractionRange(player, this.pos.getCenter(), 4)) return;
 
-            throttleLever.setSignal(this.signal);
+            throttleLever.setSignal(Math.clamp(this.signal, 0, 15));
         }
     }
 }

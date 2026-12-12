@@ -51,6 +51,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -209,9 +210,7 @@ public class SwivelBearingBlockEntity extends LegacyKineticBlockEntity implement
         }
 
         // check persistence to make sure we keep our sublevel after reload
-        if (this.getSubLevelID() != null) {
-            this.checkPersistence(this.getSubLevelID());
-        }
+        this.checkPersistence(this.getSubLevelID());
 
         // update our target angles
         this.lastTargetAngleDegrees = this.targetAngleDegrees;
@@ -532,11 +531,16 @@ public class SwivelBearingBlockEntity extends LegacyKineticBlockEntity implement
             }
         }
 
-        final SubLevel subLevel = SubLevelContainer.getContainer(this.getLevel()).getSubLevel(id);
         this.validateConstraintHandle();
 
         if (this.handle == null) {
-            this.reattachConstraint((ServerSubLevel) subLevel, true);
+            final ServerSubLevel subLevel;
+            if (id == null) {
+                subLevel = null;
+            } else {
+                subLevel = (ServerSubLevel) SubLevelContainer.getContainer(this.getLevel()).getSubLevel(id);
+            }
+            this.reattachConstraint(subLevel, true);
         }
     }
 
@@ -633,7 +637,10 @@ public class SwivelBearingBlockEntity extends LegacyKineticBlockEntity implement
         if (this.sequencedAngleLimit >= 0)
             compound.putDouble("SequencedAngleLimit", this.sequencedAngleLimit);
 
-        // AssemblyException uses the 1.21 ValueInput API; legacy compound persistence is omitted.
+        if (this.lastException != null) {
+            final var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+            compound.store("AssemblyException", AssemblyException.CODEC, ops, this.lastException);
+        }
     }
 
     @Override
@@ -645,10 +652,30 @@ public class SwivelBearingBlockEntity extends LegacyKineticBlockEntity implement
 
         SubLevelSchematicSerializationContext.SchematicMapping mapping = null;
 
-        String subLevelString = compound.getStringOr("SubLevelID", "");
-        if (!subLevelString.isEmpty()) {
-            UUID subLevelID = UUID.fromString(subLevelString);
+        UUID subLevelID = null;
 
+        // Current format: UUID stored as a string.
+        final String subLevelString = compound.getStringOr("SubLevelID", "");
+        if (!subLevelString.isEmpty()) {
+            try {
+                subLevelID = UUID.fromString(subLevelString);
+            } catch (final IllegalArgumentException e) {
+                subLevelID = null;
+            }
+        }
+
+        // Legacy format (1.21.x worlds/schematics): UUID stored as an int array, plate pos as a compound.
+        if (subLevelID == null) {
+            final var legacyId = compound.getIntArray("SubLevelID");
+            if (legacyId.isPresent() && legacyId.get().length == 4) {
+                final int[] parts = legacyId.get();
+                final long most = ((long) parts[0] << 32) | (parts[1] & 0xFFFFFFFFL);
+                final long least = ((long) parts[2] << 32) | (parts[3] & 0xFFFFFFFFL);
+                subLevelID = new UUID(most, least);
+            }
+        }
+
+        if (subLevelID != null) {
             if (schematicContext != null) {
                 mapping = schematicContext.getMapping(subLevelID);
             }
@@ -663,10 +690,19 @@ public class SwivelBearingBlockEntity extends LegacyKineticBlockEntity implement
         if (compound.contains("SwivelPlateX")) {
             final BlockPos blockPos = new BlockPos(compound.getIntOr("SwivelPlateX", 0), compound.getIntOr("SwivelPlateY", 0), compound.getIntOr("SwivelPlateZ", 0));
             this.setPlatePos(blockPos);
+        } else if (compound.contains("SwivelPlate")) {
+            final CompoundTag plateTag = compound.getCompoundOrEmpty("SwivelPlate");
+            this.setPlatePos(new BlockPos(plateTag.getIntOr("X", 0), plateTag.getIntOr("Y", 0), plateTag.getIntOr("Z", 0)));
         }
 
         this.sequencedAngleLimit = compound.contains("SequencedAngleLimit") ? compound.getDoubleOr("SequencedAngleLimit", 0) : -1;
-        this.lastException = null;
+
+        if (compound.contains("AssemblyException")) {
+            final var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+            this.lastException = compound.read("AssemblyException", AssemblyException.CODEC, ops).orElse(null);
+        } else {
+            this.lastException = null;
+        }
     }
 
     @Override

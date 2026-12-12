@@ -10,6 +10,7 @@ import dev.ryanhcode.sable.api.sublevel.ticket.SubLevelTicketInfo;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.storage.holding.GlobalSavedSubLevelPointer;
+import dev.ryanhcode.sable.util.LegacyWorldFileFixes;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArraySet;
@@ -45,6 +46,7 @@ public class SubLevelTicketsSavedData extends SavedData {
         // SAVED_DATA_COMMAND_STORAGE is the conventional inert choice for modded data (no fixers apply).
         // File moves from data/sable_sub_level_force_load_tickets.dat to
         // data/sable/sable_sub_level_force_load_tickets.dat (namespaced id).
+        LegacyWorldFileFixes.migrateSavedDataFileIfNeeded(level, Sable.MOD_ID, FILE_ID);
         return level.getDataStorage().computeIfAbsent(
                 new SavedDataType<>(
                         Identifier.fromNamespaceAndPath(Sable.MOD_ID, SubLevelTicketsSavedData.FILE_ID),

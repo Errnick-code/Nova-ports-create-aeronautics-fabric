@@ -36,8 +36,8 @@ public record TypewriterKeySavePacket(Map<Integer, LinkedTypewriterEntries.Keybo
     public void handle(final ServerPacketContext context) {
         final Level level = context.level();
 
-        final BlockEntity be = level.getBlockEntity(this.pos);
-        if (be instanceof final LinkedTypewriterBlockEntity lbe) {
+        if (context.player().isWithinBlockInteractionRange(this.pos, 4.0) &&
+                level.getBlockEntity(this.pos) instanceof final LinkedTypewriterBlockEntity lbe) {
             // make sure all entries have a valid pos
             for (final LinkedTypewriterEntries.KeyboardEntry entry : this.changedKeys.values()) {
                 entry.setLocation(this.pos);

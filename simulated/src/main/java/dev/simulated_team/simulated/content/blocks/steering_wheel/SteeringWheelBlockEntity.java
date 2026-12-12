@@ -257,16 +257,18 @@ public class SteeringWheelBlockEntity extends LegacyGeneratingKineticBlockEntity
     @Override
     protected void read(final CompoundTag compound, final HolderLookup.Provider registries, final boolean clientPacket) {
         super.read(compound, registries, clientPacket);
+        // todo pr create to validate this for all scroll value behaviours
+        this.angleInput.value = Mth.clamp(this.angleInput.value, 1, 360);
 
-        this.angle = compound.getFloatOr("Angle", 0);
+        this.angle = Math.clamp(compound.getFloatOr("Angle", 0), -360, 360);
         if (clientPacket) {
             this.held = compound.getBooleanOr("Held", false);
         }
 
         if (!clientPacket || !SimClickInteractions.STEERING_WHEEL_MANAGER.isBlockActive(this.getBlockPos())) {
-            this.targetAngle = compound.getFloatOr("TargetAngle", 0);
+            this.updateTargetAngle(Math.clamp(compound.getFloatOr("TargetAngle", 0), -360, 360));
             if (compound.contains("TargetAngleToUpdate")) {
-                this.targetAngleToUpdate = compound.getFloatOr("TargetAngleToUpdate", 0);
+                this.targetAngleToUpdate = Math.clamp(compound.getFloatOr("TargetAngleToUpdate", 0), -360, 360);
             } else {
                 this.targetAngleToUpdate = this.targetAngle;
             }

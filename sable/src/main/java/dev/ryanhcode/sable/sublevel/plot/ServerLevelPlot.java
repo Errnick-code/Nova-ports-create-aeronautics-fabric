@@ -52,6 +52,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.SavedTick;
+import net.minecraft.world.ticks.TickPriority;
 
 import java.util.*;
 import java.util.stream.Stream;
@@ -60,7 +61,10 @@ import java.util.stream.Stream;
  * An allocated & reserved space in a level belonging to a {@link SubLevel}, holding its own chunk grid.
  */
 public class ServerLevelPlot extends LevelPlot {
-    protected static final int DATA_VERSION = 1;
+    // v2: tick lists use the 26.1 SavedTick codec format. v1 tags may hold either the
+    // legacy 1.21.1 flat format (i/x/y/z/t/p) or the early 26.1 port-build codec format;
+    // load() distinguishes them by trying the codec first, then converting the flat format.
+    protected static final int DATA_VERSION = 2;
     // PORT-NOTE(mc26.1): PalettedContainer codecs take a Strategy (top-level class) instead of an IdMap +
     // nested Strategy constant; tick lists serialize through SavedTick codecs (LevelChunkTicks.save/load are gone).
     private static final Strategy<BlockState> BLOCK_STATE_STRATEGY = Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY);
@@ -133,6 +137,44 @@ public class ServerLevelPlot extends LevelPlot {
      */
     private static void logLoadingErrors(final ChunkPos chunkPos, final int y, final String errorText) {
         Sable.LOGGER.error("Recoverable errors when loading plot section [{}, {}, {}]: {}", chunkPos.x(), y, chunkPos.z(), errorText);
+    }
+
+    /**
+     * Loads a tick list from a plot chunk tag, converting the legacy 1.21.1 flat format
+     * ({@code i}=type id, {@code x}/{@code y}/{@code z}=absolute pos, {@code t}=delay,
+     * {@code p}=priority ordinal, as written by {@code LevelChunkTicks.save}) into
+     * {@link SavedTick}s when the current codec does not parse the tag.
+     */
+    private static <T> List<SavedTick<T>> loadTicksForChunk(final CompoundTag chunkTag, final String key,
+                                                             final Codec<List<SavedTick<T>>> codec,
+                                                             final Registry<T> registry, final ChunkPos global) {
+        final var decoded = chunkTag.read(key, codec);
+        if (decoded.isPresent()) {
+            return SavedTick.filterTickListForChunk(decoded.get(), global);
+        }
+
+        final ListTag legacyList = chunkTag.getListOrEmpty(key);
+        if (legacyList.isEmpty()) {
+            return List.of();
+        }
+
+        Sable.LOGGER.warn("Converting legacy-format plot {} ticks for chunk {}", key, global);
+        final List<SavedTick<T>> converted = new ArrayList<>(legacyList.size());
+        final TickPriority[] priorities = TickPriority.values();
+        for (int i = 0; i < legacyList.size(); i++) {
+            final CompoundTag entry = legacyList.getCompoundOrEmpty(i);
+            final Identifier id = Identifier.tryParse(entry.getStringOr("i", ""));
+            if (id == null) {
+                continue;
+            }
+            registry.getOptional(id).ifPresent(type -> {
+                final BlockPos pos = new BlockPos(entry.getIntOr("x", 0), entry.getIntOr("y", 0), entry.getIntOr("z", 0));
+                final int delay = entry.getIntOr("t", 0);
+                final int priority = Math.clamp(entry.getIntOr("p", 0), 0, priorities.length - 1);
+                converted.add(new SavedTick<>(type, pos, delay, priorities[priority]));
+            });
+        }
+        return SavedTick.filterTickListForChunk(converted, global);
     }
 
     /**
@@ -398,7 +440,7 @@ public class ServerLevelPlot extends LevelPlot {
             }
             chunkTag.put("sections", sectionsTag);
 
-            tag.putBoolean("isLightOn", chunk.isLightCorrect());
+            chunkTag.putBoolean("isLightOn", chunk.isLightCorrect());
 
             final ListTag blockEntitiesTag = new ListTag();
 
@@ -428,8 +470,8 @@ public class ServerLevelPlot extends LevelPlot {
 
             chunkTag.put("heightmaps", heightMapsTag);
 
-            SablePlotPlatform.INSTANCE.writeLightData(tag, level.registryAccess(), chunk);
-            SablePlotPlatform.INSTANCE.writeChunkAttachments(tag, level.registryAccess(), chunk);
+            SablePlotPlatform.INSTANCE.writeLightData(chunkTag, level.registryAccess(), chunk);
+            SablePlotPlatform.INSTANCE.writeChunkAttachments(chunkTag, level.registryAccess(), chunk);
 
             chunks.put(String.valueOf(ChunkPos.pack(local.x(), local.z())), chunkTag);
         }
@@ -524,11 +566,12 @@ public class ServerLevelPlot extends LevelPlot {
             if (dataVersion >= 0) {
                 // PORT-NOTE(mc26.1): LevelChunkTicks.load is gone; ticks parse through SavedTick codecs
                 // (filtered to the chunk) and feed the LevelChunkTicks(List) ctor, like SerializableChunkData.
+                // Pre-v2 tags may still hold the legacy 1.21.1 flat tick format; loadTicksForChunk converts it.
                 final LevelChunkTicks<Block> blockTicks = new LevelChunkTicks<>(
-                        SavedTick.filterTickListForChunk(chunkTag.read("block_ticks", BLOCK_TICKS_CODEC).orElse(List.of()), global)
+                        loadTicksForChunk(chunkTag, "block_ticks", BLOCK_TICKS_CODEC, BuiltInRegistries.BLOCK, global)
                 );
                 final LevelChunkTicks<Fluid> fluidTicks = new LevelChunkTicks<>(
-                        SavedTick.filterTickListForChunk(chunkTag.read("fluid_ticks", FLUID_TICKS_CODEC).orElse(List.of()), global)
+                        loadTicksForChunk(chunkTag, "fluid_ticks", FLUID_TICKS_CODEC, BuiltInRegistries.FLUID, global)
                 );
 
                 //noinspection unchecked

@@ -305,8 +305,8 @@ public class SubLevelArgumentType implements ArgumentType<SubLevelTarget> {
         }
 
         public void serializeToJson(final SubLevelArgumentType.Info.Template arg, final JsonObject jsonObject) {
-            jsonObject.addProperty("amount", arg.allowMultiple ? "single" : "multiple");
-            jsonObject.addProperty("type", arg.allowStaticLevel ? "players" : "entities");
+            jsonObject.addProperty("amount", arg.allowMultiple ? "multiple" : "single");
+            jsonObject.addProperty("type", "sub_level");
         }
 
         public SubLevelArgumentType.Info.Template unpack(final SubLevelArgumentType arg) {

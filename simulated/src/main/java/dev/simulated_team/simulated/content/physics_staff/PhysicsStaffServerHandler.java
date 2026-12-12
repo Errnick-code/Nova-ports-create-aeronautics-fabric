@@ -109,6 +109,7 @@ public class PhysicsStaffServerHandler extends SavedData {
     }
 
     public static PhysicsStaffServerHandler get(final ServerLevel level) {
+        dev.ryanhcode.sable.util.LegacyWorldFileFixes.migrateSavedDataFileIfNeeded(level, Simulated.MOD_ID, ID);
         final PhysicsStaffServerHandler data = level.getChunkSource().getDataStorage().computeIfAbsent(TYPE);
         data.level = level;
 

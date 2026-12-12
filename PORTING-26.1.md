@@ -531,5 +531,6 @@ those commits were path-rewritten (`common|fabric|sable_rapier/src/main` → `sa
     static helpers and skipped `DockingConnectorTank`'s overrides (bug from the original port). It now uses the
     tank's own insert/extract/snapshot methods. Tested: pump → connector A → connector B → pump → Create tank,
     exactly 81000 droplets per bucket.
-  Existing bug, not fixed: `/sable impulse ... linear x y z` always fails with "Incorrect argument" (same on the
-  pre-sync 1.3.0 build).
+  `/sable impulse ... linear x y z` fails with "Incorrect argument" because the impulse subtree lives under the
+  `physics` literal: the full form is `/sable physics impulse <sub_level> linear|angular <x> <y> <z> [global|local]`
+  (same as upstream). As a courtesy alias the same subtree is also registered directly under `/sable impulse`.

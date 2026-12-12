@@ -1,7 +1,6 @@
 package dev.simulated_team.simulated.network.packets.helpers;
 
 import com.zurrtum.create.foundation.blockEntity.SmartBlockEntity;
-import com.zurrtum.create.foundation.blockEntity.SyncedBlockEntity;
 import foundry.veil.api.network.handler.ServerPacketContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -28,14 +27,15 @@ public abstract class SimBlockEntityConfigurationPacket<T extends SmartBlockEnti
         if (world.isLoaded(this.pos)) {
             if (player.distanceToSqr(Vec3.atBottomCenterOf(this.pos)) <= this.maxRangeSqr()) {
                 final BlockEntity blockEntity = world.getBlockEntity(this.pos);
-                if (blockEntity instanceof SyncedBlockEntity) {
-                    this.applySettings(player, (T) blockEntity);
+                if (this.blockEntityClass().isInstance(blockEntity)) {
+                    final T typedBlockEntity = this.blockEntityClass().cast(blockEntity);
+                    this.applySettings(player, typedBlockEntity);
                     if (!this.causeUpdate()) {
                         return;
                     }
 
-                    ((SyncedBlockEntity)blockEntity).sendData();
-                    blockEntity.setChanged();
+                    typedBlockEntity.sendData();
+                    typedBlockEntity.setChanged();
                 }
             }
         }
@@ -48,6 +48,8 @@ public abstract class SimBlockEntityConfigurationPacket<T extends SmartBlockEnti
     protected boolean causeUpdate() {
         return true;
     }
+
+    protected abstract Class<T> blockEntityClass();
 
     protected abstract void applySettings(ServerPlayer player, T blockEntity);
 }

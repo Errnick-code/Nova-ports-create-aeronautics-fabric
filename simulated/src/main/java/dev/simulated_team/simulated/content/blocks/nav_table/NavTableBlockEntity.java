@@ -16,6 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.Clearable;
@@ -250,7 +251,8 @@ public class NavTableBlockEntity extends SmartBlockEntity implements Clearable {
 
     @Override
     protected void write(final CompoundTag tag, final HolderLookup.Provider registries, final boolean clientPacket) {
-        tag.put("CurrentStack", new CompoundTag());
+        final var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+        tag.store("CurrentStack", ItemStack.OPTIONAL_CODEC, ops, this.getHeldItem());
 
         if (this.currentTarget != null) {
             this.writeCurrentTarget(tag);
@@ -263,7 +265,8 @@ public class NavTableBlockEntity extends SmartBlockEntity implements Clearable {
 
     @Override
     protected void read(final CompoundTag tag, final HolderLookup.Provider registries, final boolean clientPacket) {
-        final ItemStack stack = ItemStack.EMPTY;
+        final var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+        final ItemStack stack = tag.read("CurrentStack", ItemStack.OPTIONAL_CODEC, ops).orElse(ItemStack.EMPTY);
         this.inventory.slot.setStack(stack);
 
         if (tag.contains("CurrentTarget")) {

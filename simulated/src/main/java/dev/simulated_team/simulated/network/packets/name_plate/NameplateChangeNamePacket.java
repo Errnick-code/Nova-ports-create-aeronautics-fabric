@@ -28,7 +28,8 @@ public record NameplateChangeNamePacket(BlockPos controllerPos, @Nullable String
 
     public void handle(final ServerPacketContext context) {
         final Level level = context.level();
-        if (level.getBlockEntity(this.controllerPos()) instanceof final NameplateBlockEntity nbe) {
+        if (level.isLoaded(this.controllerPos()) &&
+                level.getBlockEntity(this.controllerPos()) instanceof final NameplateBlockEntity nbe) {
             final NameplateBlockEntity controller = nbe.findController();
             if (controller.allowsEditing() && NameplateBlockEntity.canPlayerReach(controller, context.player())) {
                 controller.setName(this.name, true, context.player());

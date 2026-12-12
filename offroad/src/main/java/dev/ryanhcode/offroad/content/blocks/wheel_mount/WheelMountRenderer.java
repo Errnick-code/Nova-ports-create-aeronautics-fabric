@@ -14,7 +14,9 @@ import dev.simulated_team.simulated.util.SimColors;
 import com.zurrtum.create.catnip.math.AngleHelper;
 import com.zurrtum.create.client.catnip.render.CachedBuffers;
 import com.zurrtum.create.client.catnip.render.SuperByteBuffer;
+import com.zurrtum.create.client.flywheel.lib.model.baked.PartialModel;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -121,16 +123,33 @@ public class WheelMountRenderer extends KineticBlockEntityRenderer<WheelMountBlo
             ms.mulPose(Axis.YP.rotation((float) Math.toRadians(rotation.y)));
             ms.mulPose(Axis.ZP.rotation((float) Math.toRadians(rotation.z)));
 
+            ms.translate(tireLike.offset().x, tireLike.offset().y, tireLike.offset().z);
+
+            OffroadPartialModels.MountedTireModel tireModel = null;
             if (tireLike.model().isPresent()) {
-                final Identifier model = tireLike.model().get();
-                final OffroadPartialModels.MountedTireModel tireModel = OffroadPartialModels.getTireModel(model);
-                if (tireModel != null) {
-                    ms.translate(tireLike.offset().x, tireLike.offset().y, tireLike.offset().z);
-                    final SuperByteBuffer wheel = CachedBuffers.partial(tireModel.partialModel(), state);
-                    wheel.light(light)
-                            .translate(-0.5f, tireModel.modelOffsetY(), -0.5f)
-                            .renderInto(ms.last(), vb);
+                tireModel = OffroadPartialModels.getTireModel(tireLike.model().get());
+            } else {
+                // Legacy/custom tires may carry no model id (e.g. stacks decoded from
+                // pre-model component data); built-in tire items keep the legacy
+                // item/<name>/block model id derivable from the item id.
+                final Identifier itemId = BuiltInRegistries.ITEM.getKey(itemStack.getItem());
+                if (itemId != null) {
+                    tireModel = OffroadPartialModels.getTireModel(
+                            Identifier.fromNamespaceAndPath(itemId.getNamespace(), "item/" + itemId.getPath() + "/block"));
                 }
+            }
+
+            if (tireModel != null) {
+                final SuperByteBuffer wheel = CachedBuffers.partial(tireModel.partialModel(), state);
+                wheel.light(light)
+                        .translate(-0.5f, tireModel.modelOffsetY(), -0.5f)
+                        .renderInto(ms.last(), vb);
+            } else if (tireLike.model().isPresent()) {
+                // Unregistered/custom model: render the partial model directly (upstream behaviour).
+                final SuperByteBuffer wheel = CachedBuffers.partial(PartialModel.of(tireLike.model().get()), state);
+                wheel.light(light)
+                        .translate(-0.5f, 0.0f, -0.5f)
+                        .renderInto(ms.last(), vb);
             }
         }
 

@@ -618,7 +618,6 @@ public class SimBlocks {
                     .transform(SimStress.setCapacity(16.0))
                     .onRegister(block -> BlockStressValues.setGeneratorSpeed(block, SteeringWheelBlockEntity.RPM))
                     .tag(SimTags.Blocks.LIGHT)
-                    .tag(AllTags.AllBlockTags.SAFE_NBT.tag)
                     .recipe((c, p) -> p.shaped(RecipeCategory.MISC, c.get(), 1)
                             .pattern("C")
                             .pattern("A")

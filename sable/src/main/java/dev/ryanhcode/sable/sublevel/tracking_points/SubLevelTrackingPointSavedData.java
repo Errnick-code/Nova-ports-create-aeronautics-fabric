@@ -13,6 +13,7 @@ import dev.ryanhcode.sable.sublevel.storage.HoldingSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.holding.GlobalSavedSubLevelPointer;
 import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunkMap;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelData;
+import dev.ryanhcode.sable.util.LegacyWorldFileFixes;
 import dev.ryanhcode.sable.util.SableNBTUtils;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -48,6 +49,7 @@ public class SubLevelTrackingPointSavedData extends SavedData implements SubLeve
         // codec bridges to the legacy load/save NBT format. SavedDataType requires a non-null DataFixTypes;
         // SAVED_DATA_COMMAND_STORAGE is the conventional inert choice for modded data (no fixers apply).
         // File moves from data/sable_tracking_points.dat to data/sable/sable_tracking_points.dat (namespaced id).
+        LegacyWorldFileFixes.migrateSavedDataFileIfNeeded(level, Sable.MOD_ID, FILE_ID);
         return level.getDataStorage().computeIfAbsent(
                 new SavedDataType<>(
                         Identifier.fromNamespaceAndPath(Sable.MOD_ID, SubLevelTrackingPointSavedData.FILE_ID),

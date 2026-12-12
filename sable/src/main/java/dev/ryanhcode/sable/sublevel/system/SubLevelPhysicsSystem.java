@@ -29,7 +29,7 @@ import dev.ryanhcode.sable.sublevel.system.ticket.PhysicsChunkTicketManager;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.ReportedException;
@@ -102,7 +102,14 @@ public class SubLevelPhysicsSystem implements SubLevelObserver {
     /**
      * All arbitrary objects currently loaded
      */
-    private final Collection<ArbitraryPhysicsObject> arbitraryObjects = new ObjectOpenHashSet<>();
+    private final Collection<ArbitraryPhysicsObject> arbitraryObjects = new ReferenceOpenHashSet<>();
+    /**
+     * Queued wake-ups for arbitrary physics objects, flushed after the physics step.
+     * Waking a rope/box from a block-change callback <em>during</em> a Rapier step would
+     * re-acquire the native sim-data write lock the step already holds on this thread
+     * and deadlock the server thread; queueing (as upstream does) avoids that.
+     */
+    private final Collection<ArbitraryPhysicsObject> queuedWakeUps = new ReferenceOpenHashSet<>();
     /**
      * If physics should be paused.
      */
@@ -180,6 +187,7 @@ public class SubLevelPhysicsSystem implements SubLevelObserver {
     @Override
     public void onSubLevelAdded(final SubLevel subLevel) {
         if (subLevel instanceof final ServerSubLevel serverSubLevel) {
+            serverSubLevel.buildMassTracker();
             this.pipeline.add(serverSubLevel, serverSubLevel.logicalPose());
         } else {
             throw new UnsupportedOperationException("Client sub-levels are not supported by the physics system. How did we end up here?");
@@ -232,14 +240,23 @@ public class SubLevelPhysicsSystem implements SubLevelObserver {
                 final CrashReportCategory crashReportCategory = crashReport.addCategory("Current physics state");
                 crashReportCategory.setDetail("Dimension", this.level.dimension());
                 throw new ReportedException(crashReport);
+            } finally {
+                SubLevelPhysicsSystem.currentlySteppingSystem = null;
             }
-
-            SubLevelPhysicsSystem.currentlySteppingSystem = null;
         }
     }
 
     private void tickPipelinePhysics(final ServerSubLevelContainer container) {
         this.pipeline.prePhysicsTicks();
+
+        // Buoyancy/drag forces in the native pipeline never wake sleeping bodies, so a
+        // floating sub-level with a player aboard could fall asleep and then lurch when
+        // something finally wakes it. Keep bodies with tracking players awake.
+        for (final ServerSubLevel subLevel : container.getAllSubLevels()) {
+            if (!subLevel.isRemoved() && !subLevel.getTrackingPlayers().isEmpty()) {
+                this.pipeline.wakeUp(subLevel);
+            }
+        }
 
         for (this.currentSubstep = 0; this.currentSubstep < this.config.substepsPerTick; this.currentSubstep++) {
             final double substepTimeStep = 1.0 / 20.0 / this.config.substepsPerTick;
@@ -267,14 +284,22 @@ public class SubLevelPhysicsSystem implements SubLevelObserver {
             }
 
             IN_PHYSICS_STEP = true;
-            this.pipeline.physicsTick(substepTimeStep);
-            IN_PHYSICS_STEP = false;
+            try {
+                this.pipeline.physicsTick(substepTimeStep);
+            } finally {
+                IN_PHYSICS_STEP = false;
+            }
 
             // if any blocks were modified due to, say, fragile blocks breaking
             // sub-levels could have been removed during the physics tick
             // we must therefore process removals every physics tick
             container.processSubLevelRemovals();
             this.updateAllPoses(container);
+
+            for (final ArbitraryPhysicsObject object : this.queuedWakeUps) {
+                object.wakeUp();
+            }
+            this.queuedWakeUps.clear();
 
             SableEventPublishPlatform.INSTANCE.postPhysicsTick(this, substepTimeStep);
         }
@@ -303,18 +328,34 @@ public class SubLevelPhysicsSystem implements SubLevelObserver {
             final Vector3d position = this.storagePose.position();
             final Quaterniond orientation = this.storagePose.orientation();
 
-            if (Double.isNaN(position.x) ||
-                    Double.isNaN(position.y) ||
-                    Double.isNaN(position.z) ||
-                    Double.isNaN(orientation.x) ||
-                    Double.isNaN(orientation.y) ||
-                    Double.isNaN(orientation.z) ||
-                    Double.isNaN(orientation.w)) {
+            if (!Double.isFinite(position.x) ||
+                    !Double.isFinite(position.y) ||
+                    !Double.isFinite(position.z) ||
+                    !Double.isFinite(orientation.x) ||
+                    !Double.isFinite(orientation.y) ||
+                    !Double.isFinite(orientation.z) ||
+                    !Double.isFinite(orientation.w)) {
                 Sable.LOGGER.info("Invalid position {} or orientation {} received for sub-level {} from pipeline.", this.storagePose.position(), this.storagePose.orientation(), serverSubLevel);
                 if (!this.recoverSubLevel(serverSubLevel)) {
                     return;
                 }
                 this.pipeline.readPose(serverSubLevel, this.storagePose);
+
+                // Recovery re-adds the body at its logical pose; if the pipeline still
+                // reports a non-finite pose, do not write it into the logical pose.
+                final Vector3d recoveredPosition = this.storagePose.position();
+                final Quaterniond recoveredOrientation = this.storagePose.orientation();
+                if (!Double.isFinite(recoveredPosition.x) ||
+                        !Double.isFinite(recoveredPosition.y) ||
+                        !Double.isFinite(recoveredPosition.z) ||
+                        !Double.isFinite(recoveredOrientation.x) ||
+                        !Double.isFinite(recoveredOrientation.y) ||
+                        !Double.isFinite(recoveredOrientation.z) ||
+                        !Double.isFinite(recoveredOrientation.w)) {
+                    Sable.LOGGER.info("Sub-level {} still has an invalid pose after recovery; removing it.", serverSubLevel);
+                    SubLevelContainer.getContainer(this.level).removeSubLevel(serverSubLevel, SubLevelRemovalReason.REMOVED);
+                    return;
+                }
             }
         }
 
@@ -354,7 +395,10 @@ public class SubLevelPhysicsSystem implements SubLevelObserver {
 
         // The sub-level has NaN'ed!
         // We need to remove it and re-add from the physics world.
+        // Rebuild the mass tracker from the plot first: the existing tracker may be
+        // the source of the corruption and must not be re-uploaded as-is.
         this.pipeline.remove(serverSubLevel);
+        serverSubLevel.buildMassTracker();
         this.pipeline.add(serverSubLevel, serverSubLevel.logicalPose());
 
         if (serverSubLevel.getMassTracker().getCenterOfMass() == null) {
@@ -489,7 +533,11 @@ public class SubLevelPhysicsSystem implements SubLevelObserver {
             object.getBoundingBox(objectBounds);
 
             if (objectBounds.intersects(bounds)) {
-                object.wakeUp();
+                if (SubLevelPhysicsSystem.IN_PHYSICS_STEP) {
+                    this.queuedWakeUps.add(object);
+                } else {
+                    object.wakeUp();
+                }
             }
         }
     }

@@ -42,6 +42,11 @@ public class ConfigureModulatingLinkedRecieverPacket extends SimBlockEntityConfi
     }
 
     @Override
+    protected Class<ModulatingLinkedReceiverBlockEntity> blockEntityClass() {
+        return ModulatingLinkedReceiverBlockEntity.class;
+    }
+
+    @Override
     protected void applySettings(final ServerPlayer serverPlayer, final ModulatingLinkedReceiverBlockEntity be) {
         if (be instanceof final ModulatingLinkedReceiverBlockEntity abe) {
             abe.minRange = this.minRange;

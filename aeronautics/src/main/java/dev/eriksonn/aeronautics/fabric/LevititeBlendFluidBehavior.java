@@ -38,6 +38,11 @@ public final class LevititeBlendFluidBehavior implements FluidBehavior {
         if (canPushEntity) {
             interaction.applyCurrentTo(fluid, entity, CURRENT_SCALE);
         }
+
+        // Levitite is not water/lava to vanilla, so fall distance would otherwise keep
+        // accumulating while sinking in it and hurt on landing (upstream NeoForge fluid
+        // type counts as in-fluid travel, which resets it).
+        entity.fallDistance = 0.0F;
     }
 
     @Override

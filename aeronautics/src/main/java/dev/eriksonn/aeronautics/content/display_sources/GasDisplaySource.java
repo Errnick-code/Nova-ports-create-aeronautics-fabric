@@ -7,6 +7,7 @@ import com.zurrtum.create.client.foundation.gui.ModularGuiLineBuilder;
 import dev.eriksonn.aeronautics.content.blocks.hot_air.balloon.ServerBalloon;
 import dev.eriksonn.aeronautics.content.blocks.hot_air.BlockEntityLiftingGasProvider;
 import dev.eriksonn.aeronautics.data.AeroLang;
+import dev.simulated_team.simulated.content.display_sources.ConfigurableDisplaySource;
 import joptsimple.internal.Strings;
 import dev.simulated_team.simulated.compat.create.CommonLangNumberFormat;
 import net.minecraft.ChatFormatting;
@@ -14,7 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 
-public class GasDisplaySource extends NumericSingleLineDisplaySource {
+public class GasDisplaySource extends NumericSingleLineDisplaySource implements ConfigurableDisplaySource {
 
     @Override
     protected MutableComponent provideLine(final DisplayLinkContext displayLinkContext, final DisplayTargetStats displayTargetStats) {
@@ -64,6 +65,17 @@ public class GasDisplaySource extends NumericSingleLineDisplaySource {
     private static MutableComponent bars(final int count, final ChatFormatting format, final char ch) {
         return Component.literal(Strings.repeat(ch, count))
                 .withStyle(format);
+    }
+
+    @Override
+    public void initConfigurationWidgets(final DisplayLinkContext context, final ModularGuiLineBuilder builder, final boolean isFirstLine) {
+        if (isFirstLine) {
+            return;
+        }
+
+        builder.addSelectionScrollInput(0, 60, (selectionScrollInput, label) -> {
+            selectionScrollInput.forOptions(AeroLang.translatedOptions("display_source.lifting_gas", "volume", "total_lift"));
+        }, "GasDataSelection");
     }
 
     @Override

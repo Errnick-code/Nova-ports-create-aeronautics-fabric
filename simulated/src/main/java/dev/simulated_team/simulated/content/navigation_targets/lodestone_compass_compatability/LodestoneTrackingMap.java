@@ -53,6 +53,7 @@ public class LodestoneTrackingMap extends SavedData {
 
 	private static final CommonLevelAttached<LodestoneTrackingMap> LODESTONE_MAP = new CommonLevelAttached<>(level -> {
 		if (level instanceof ServerLevel sl) {
+			dev.ryanhcode.sable.util.LegacyWorldFileFixes.migrateSavedDataFileIfNeeded(sl, Simulated.MOD_ID, FILE_ID);
 			return sl.getDataStorage().computeIfAbsent(type(sl));
 		}
 

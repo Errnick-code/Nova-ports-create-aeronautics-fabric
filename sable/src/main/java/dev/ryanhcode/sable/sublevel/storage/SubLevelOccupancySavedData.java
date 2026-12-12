@@ -1,6 +1,7 @@
 package dev.ryanhcode.sable.sublevel.storage;
 
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.util.LegacyWorldFileFixes;
 import net.minecraft.nbt.CompoundTag;
 import dev.ryanhcode.sable.Sable;
 import net.minecraft.resources.Identifier;
@@ -27,6 +28,7 @@ public class SubLevelOccupancySavedData extends SavedData {
         // codec bridges to the legacy load/save NBT format. SavedDataType requires a non-null DataFixTypes;
         // SAVED_DATA_COMMAND_STORAGE is the conventional inert choice for modded data (no fixers apply).
         // File moves from data/sable_sub_level_occupancy.dat to data/sable/sable_sub_level_occupancy.dat (namespaced id).
+        LegacyWorldFileFixes.migrateSavedDataFileIfNeeded(level, Sable.MOD_ID, FILE_ID);
         return level.getDataStorage().computeIfAbsent(
                 new SavedDataType<>(
                         Identifier.fromNamespaceAndPath(Sable.MOD_ID, SubLevelOccupancySavedData.FILE_ID),

@@ -139,12 +139,17 @@ public class SubLevelSerializer {
 
         final Vector3d position = pose.position();
         final Vector3d cor = pose.rotationPoint();
-        if (Double.isNaN(position.x) ||
-                Double.isNaN(position.y) ||
-                Double.isNaN(position.z) ||
-                Double.isNaN(cor.x) ||
-                Double.isNaN(cor.y) ||
-                Double.isNaN(cor.z)
+        final org.joml.Quaterniond orientation = pose.orientation();
+        if (!Double.isFinite(position.x) ||
+                !Double.isFinite(position.y) ||
+                !Double.isFinite(position.z) ||
+                !Double.isFinite(cor.x) ||
+                !Double.isFinite(cor.y) ||
+                !Double.isFinite(cor.z) ||
+                !Double.isFinite(orientation.x) ||
+                !Double.isFinite(orientation.y) ||
+                !Double.isFinite(orientation.z) ||
+                !Double.isFinite(orientation.w)
         ) {
             Sable.LOGGER.error("Failed to load sub-level, invalid pose: {}", pose);
             return null;

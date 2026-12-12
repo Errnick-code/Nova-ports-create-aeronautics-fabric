@@ -14,7 +14,6 @@ sourceSets {
         java {
             exclude 'dev/simulated_team/simulated/mixin/diagram/VanillaSubLevelRenderDispatcherMixin.java'
             exclude 'dev/simulated_team/simulated/mixin/end_sea/VanillaSubLevelRenderDispatcherMixin.java'
-            exclude 'dev/simulated_team/simulated/mixin/hold_interaction/LocalPlayerMixin.java'
             exclude 'dev/simulated_team/simulated/mixin/lodestone_compat/CompassItemPropertyFunctionMixin.java'
             exclude 'dev/eriksonn/aeronautics/mixin/levitite/VanillaChunkedSubLevelRenderDataMixin.java'
             exclude 'dev/eriksonn/aeronautics/mixin/render/vanilla/LevelRendererMixin.java'

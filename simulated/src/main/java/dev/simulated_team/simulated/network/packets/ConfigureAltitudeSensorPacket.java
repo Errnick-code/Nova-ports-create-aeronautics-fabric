@@ -45,6 +45,11 @@ public class ConfigureAltitudeSensorPacket extends SimBlockEntityConfigurationPa
     }
 
     @Override
+    protected Class<AltitudeSensorBlockEntity> blockEntityClass() {
+        return AltitudeSensorBlockEntity.class;
+    }
+
+    @Override
     protected void applySettings(final ServerPlayer serverPlayer, final AltitudeSensorBlockEntity be) {
         if (be instanceof final AltitudeSensorBlockEntity abe) {
             abe.highSignal = this.highSignal;

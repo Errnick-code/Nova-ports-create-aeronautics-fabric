@@ -2,6 +2,7 @@ package dev.simulated_team.simulated.multiloader.inventory;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -163,7 +164,8 @@ public class ContainerSlot implements NBTSerializable, SlotAccess {
 
         slotTag.putInt("index", this.getIndex());
         if (!this.getStack().isEmpty()) {
-            slotTag.put("item", new CompoundTag());
+            final var ops = provider.createSerializationContext(NbtOps.INSTANCE);
+            slotTag.store("item", ItemStack.OPTIONAL_CODEC, ops, this.getStack());
         }
 
         return slotTag;
@@ -174,7 +176,8 @@ public class ContainerSlot implements NBTSerializable, SlotAccess {
         this.stack = ItemStack.EMPTY;
 
         if (nbt.contains("item")) {
-            this.stack = ItemStack.EMPTY;
+            final var ops = provider.createSerializationContext(NbtOps.INSTANCE);
+            this.stack = nbt.read("item", ItemStack.OPTIONAL_CODEC, ops).orElse(ItemStack.EMPTY);
         }
 
         this.type = this.stack.getItem();

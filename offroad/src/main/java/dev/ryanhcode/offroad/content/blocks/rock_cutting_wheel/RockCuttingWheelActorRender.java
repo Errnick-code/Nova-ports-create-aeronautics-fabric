@@ -51,7 +51,6 @@ public class RockCuttingWheelActorRender implements MovementRenderBehaviour {
         }
 
         final RockCuttingWheelMovementRenderState state = new RockCuttingWheelMovementRenderState(context.localPos, transform);
-        state.wheel = CachedBuffers.partial(OffroadPartialModels.ROCK_CUTTING_WHEEL_WHEEL, context.state);
         state.blockState = context.state;
         state.angle = ((LerpedFloat) context.temporaryData).getValue(AnimationTickHolder.getPartialTicks(context.world));
         state.light = LevelRenderer.getLightCoords(renderWorld, context.localPos);
@@ -66,7 +65,6 @@ public class RockCuttingWheelActorRender implements MovementRenderBehaviour {
             implements MovementRenderState, SubmitNodeCollector.CustomGeometryRenderer {
         private final BlockPos pos;
         private final PoseStack.Pose pose;
-        private SuperByteBuffer wheel;
         private BlockState blockState;
         private float angle;
         private int light;
@@ -90,6 +88,9 @@ public class RockCuttingWheelActorRender implements MovementRenderBehaviour {
         public void render(final PoseStack.Pose pose, final VertexConsumer consumer) {
             final Direction facing = blockState.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING);
             final boolean axisFirst = blockState.getValue(RockCuttingWheelBlock.AXIS_ALONG_FIRST_COORDINATE);
+            // Fresh buffer per render: SuperByteBuffer transforms mutate in place, so a
+            // stored buffer would accumulate rotation/translation on repeated submits.
+            final SuperByteBuffer wheel = CachedBuffers.partial(OffroadPartialModels.ROCK_CUTTING_WHEEL_WHEEL, blockState);
             if ((facing.getAxis() == Direction.Axis.Z || facing.getAxis() == Direction.Axis.Y) ^ axisFirst) {
                 wheel.rotateCentered(facing.getRotation()).rotateZCenteredDegrees(90).translate(0.625, 0.5, 0);
             } else {

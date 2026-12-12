@@ -82,7 +82,7 @@ public class SableConfigCommands {
                                 }))
                 )
                 .then(Commands.literal("substeps")
-                        .then(Commands.argument("substeps", IntegerArgumentType.integer(0, Integer.MAX_VALUE))
+                        .then(Commands.argument("substeps", IntegerArgumentType.integer(1, 10))
                                 .executes(ctx -> {
                                     final SubLevelPhysicsSystem physicsSystem = SubLevelContainer.getContainer(ctx.getSource().getLevel()).physicsSystem();
                                     final PhysicsConfigData config = physicsSystem.getConfig();
