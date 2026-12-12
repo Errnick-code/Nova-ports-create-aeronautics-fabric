@@ -36,6 +36,8 @@
     "shader_compat.GhostBlockRendererMixin",
     "ponder.PonderLocalizationMixin",
     "ponder.EntityBlockLayerMixin",
+    "ponder.EntityBlockLightLayerMixin",
+    "ponder.EntityBlockMultipleLayerMixin",
     "ponder.PonderSceneMixin",
     "ponder.PonderSceneTransformMixin",
     "ponder.TextWindowElementMixin",
