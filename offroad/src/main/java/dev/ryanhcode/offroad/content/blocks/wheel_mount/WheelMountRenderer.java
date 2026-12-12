@@ -126,6 +126,7 @@ public class WheelMountRenderer extends KineticBlockEntityRenderer<WheelMountBlo
             ms.translate(tireLike.offset().x, tireLike.offset().y, tireLike.offset().z);
 
             OffroadPartialModels.MountedTireModel tireModel = null;
+            Identifier derivedModel = null;
             if (tireLike.model().isPresent()) {
                 tireModel = OffroadPartialModels.getTireModel(tireLike.model().get());
             } else {
@@ -134,8 +135,8 @@ public class WheelMountRenderer extends KineticBlockEntityRenderer<WheelMountBlo
                 // item/<name>/block model id derivable from the item id.
                 final Identifier itemId = BuiltInRegistries.ITEM.getKey(itemStack.getItem());
                 if (itemId != null) {
-                    tireModel = OffroadPartialModels.getTireModel(
-                            Identifier.fromNamespaceAndPath(itemId.getNamespace(), "item/" + itemId.getPath() + "/block"));
+                    derivedModel = Identifier.fromNamespaceAndPath(itemId.getNamespace(), "item/" + itemId.getPath() + "/block");
+                    tireModel = OffroadPartialModels.getTireModel(derivedModel);
                 }
             }
 
@@ -147,6 +148,14 @@ public class WheelMountRenderer extends KineticBlockEntityRenderer<WheelMountBlo
             } else if (tireLike.model().isPresent()) {
                 // Unregistered/custom model: render the partial model directly (upstream behaviour).
                 final SuperByteBuffer wheel = CachedBuffers.partial(PartialModel.of(tireLike.model().get()), state);
+                wheel.light(light)
+                        .translate(-0.5f, 0.0f, -0.5f)
+                        .renderInto(ms.last(), vb);
+            } else if (derivedModel != null) {
+                // No model id on the stack and no registered tire model for the
+                // derived item model: render that model directly instead of
+                // leaving the mount visibly empty (custom/legacy tires).
+                final SuperByteBuffer wheel = CachedBuffers.partial(PartialModel.of(derivedModel), state);
                 wheel.light(light)
                         .translate(-0.5f, 0.0f, -0.5f)
                         .renderInto(ms.last(), vb);

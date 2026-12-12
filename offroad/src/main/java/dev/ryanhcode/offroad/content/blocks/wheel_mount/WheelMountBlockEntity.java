@@ -188,7 +188,12 @@ public class WheelMountBlockEntity extends KineticBlockEntity implements BlockEn
 
         final double dampingForce = -localVelocity.y * dampingStrength;
 
-        final double springForce = ((suspensionRestDistance - springLength) * springStrength + dampingForce) * timeStep;
+        final double rawSpringForce = ((suspensionRestDistance - springLength) * springStrength + dampingForce) * timeStep;
+        // Clamp the suspension impulse so one substep cannot change the velocity
+        // at the mount point by more than 0.5 m/s. On very light contraptions
+        // (e.g. a giant tire on a two-block mount) the unclamped spring impulse
+        // launched the whole contraption into the air and tumbling.
+        final double springForce = Mth.clamp(rawSpringForce, -normalMass * 0.5, normalMass * 0.5);
 
         final Vec3i rayHitNormal = extensionToTerrain.normal().getUnitVec3i();
 

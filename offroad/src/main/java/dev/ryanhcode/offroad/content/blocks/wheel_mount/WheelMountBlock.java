@@ -48,7 +48,10 @@ public class WheelMountBlock extends HorizontalKineticBlock implements IBE<Wheel
 
     @Override
     protected void affectNeighborsAfterRemoval(final BlockState state, final net.minecraft.server.level.ServerLevel level, final BlockPos pos, final boolean isMoving) {
-        if (state.hasBlockEntity()) {
+        // When the mount is being moved (piston / sub-level assembly) the tire
+        // stays in the block entity; dropping it here spawned a loose tire item
+        // with pop velocity every time the mount was moved or assembled.
+        if (!isMoving && state.hasBlockEntity()) {
             final WheelMountBlockEntity be = (WheelMountBlockEntity) level.getBlockEntity(pos);
 
             if (be != null && !be.getHeldItem().isEmpty()) {

@@ -19,7 +19,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -59,12 +58,16 @@ public record PlaceSpringPacket(BlockPos parentPos, BlockPos childPos, Direction
             return;
         }
 
-        if (!level.getBlockState(parentRelative).is(BlockTags.REPLACEABLE) || !level.getBlockState(childRelative).is(BlockTags.REPLACEABLE)) {
+        // Match the client-side placement test exactly (SpringItemHandler uses
+        // canBeReplaced); the stricter REPLACEABLE-tag test silently rejected
+        // anchors the client had already accepted (e.g. in fluids).
+        if (!level.getBlockState(parentRelative).canBeReplaced() || !level.getBlockState(childRelative).canBeReplaced()) {
             return;
         }
 
-        final SpringBlockEntity controllerSpring = this.addSpring(level, parentRelative, childRelative, this.parentFacing(), true, (float) distanceSquared);
-        final SpringBlockEntity partnerSpring = this.addSpring(level, childRelative, parentRelative, this.childFacing(), false, (float) distanceSquared);
+        final float desiredLength = (float) Math.clamp(Math.sqrt(distanceSquared) + 1, 1, SpringItemHandler.MAX_LENGTH);
+        final SpringBlockEntity controllerSpring = this.addSpring(level, parentRelative, childRelative, this.parentFacing(), true, desiredLength);
+        final SpringBlockEntity partnerSpring = this.addSpring(level, childRelative, parentRelative, this.childFacing(), false, desiredLength);
 
         if (controllerSpring == null || partnerSpring == null) {
             level.destroyBlock(parentRelative, true);
@@ -72,23 +75,23 @@ public record PlaceSpringPacket(BlockPos parentPos, BlockPos childPos, Direction
             return;
         }
 
-        final double distance = Math.clamp(Math.sqrt(distanceSquared) + 1, 1, SpringItemHandler.MAX_LENGTH);
-        controllerSpring.setDesiredLength(distance);
-        partnerSpring.setDesiredLength(distance);
-
         player.awardStat(Stats.ITEM_USED.get(spring.getItem()));
         if (!player.hasInfiniteMaterials()) {
             spring.shrink(1);
         }
     }
 
-    private SpringBlockEntity addSpring(final Level level, final BlockPos placedPos, final BlockPos childPos, final Direction facing, final boolean controller, final float distance) {
+    private SpringBlockEntity addSpring(final Level level, final BlockPos placedPos, final BlockPos childPos, final Direction facing, final boolean controller, final float desiredLength) {
         final BlockState newState = SimBlocks.SPRING.getDefaultState();
 
         if (level.setBlockAndUpdate(placedPos, newState.setValue(SpringBlock.FACING, facing))) {
             final SpringBlockEntity parentSpring = (SpringBlockEntity) level.getBlockEntity(placedPos);
 
             parentSpring.setController(controller);
+            // Set the desired length before the first data sync (setPartnerPos sends
+            // it to clients); previously it was assigned afterwards, so clients
+            // rendered the spring with length 0 until some later sync happened.
+            parentSpring.setDesiredLength(desiredLength);
 
             final SubLevel subLevel = Sable.HELPER.getContaining(level, childPos);
             parentSpring.setPartnerPos(childPos, subLevel != null ? subLevel.getUniqueId() : null);

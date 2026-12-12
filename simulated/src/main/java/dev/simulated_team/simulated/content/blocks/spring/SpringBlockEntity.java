@@ -554,6 +554,8 @@ public class SpringBlockEntity extends SmartBlockEntity implements BlockEntitySu
 
     public void setDesiredLength(final double desiredLength) {
         this.desiredLength = desiredLength;
+        this.setChanged();
+        this.sendData();
     }
 
     public UUID getPartnerSubLevelID() {

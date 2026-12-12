@@ -113,13 +113,14 @@ public class PhysicsStaffRenderHandler {
         final Vec3 cameraPos = camera.position();
 
         final Level level = player.level();
-        renderAllLocks(bufferSource, ps, level, cameraPos);
+        final float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        renderAllLocks(bufferSource, ps, level, cameraPos, partialTicks);
 
         updateHoverPos(minecraft, player);
 
         if (hoverBlockPos != null && hoverSubLevel != null) {
             renderTransformedSelectionBox(bufferSource, ps, cameraPos, hoverSubLevel, hoverBlockPos,
-                    minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+                    partialTicks);
         }
     }
 
@@ -264,7 +265,7 @@ public class PhysicsStaffRenderHandler {
     /**
      * Renders all the locks our client is aware about
      */
-    private static void renderAllLocks(final MultiBufferSource bufferSource, final PoseStack ps, final Level level, final Vec3 cameraPos) {
+    private static void renderAllLocks(final MultiBufferSource bufferSource, final PoseStack ps, final Level level, final Vec3 cameraPos, final float partialTicks) {
         final Minecraft client = Minecraft.getInstance();
         final List<UUID> locks = SimulatedClient.PHYSICS_STAFF_CLIENT_HANDLER.getLocks(level);
         final SubLevelContainer container = SubLevelContainer.getContainer(level);
@@ -275,7 +276,7 @@ public class PhysicsStaffRenderHandler {
             if (!(subLevel instanceof final ClientSubLevel clientSubLevel)) continue;
 
             ps.pushPose();
-            final Vector3dc renderPos = clientSubLevel.renderPose().position();
+            final Vector3dc renderPos = clientSubLevel.renderPose(partialTicks).position();
             ps.translate(renderPos.x() - cameraPos.x(), renderPos.y() - cameraPos.y(), renderPos.z() - cameraPos.z());
             ps.mulPose(client.gameRenderer.getMainCamera().rotation());
 

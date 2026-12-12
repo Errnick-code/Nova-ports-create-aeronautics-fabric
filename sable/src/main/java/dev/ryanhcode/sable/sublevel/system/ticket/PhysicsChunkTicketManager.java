@@ -174,9 +174,20 @@ public class PhysicsChunkTicketManager {
                             unloadedChunks.add(chunkLong);
 
                             if (!checkedPlayerInhabited && cannotUnloadPlayerInhabited) {
+                                // A player aboard this sub-level may be standing on it, jumping,
+                                // or flying just above its surface: test intersection of the
+                                // player's bounding box with the (already expanded) sub-level
+                                // bounds instead of requiring the player's centre to be inside.
+                                // The centre test fails for a player standing on the top face
+                                // (centre ~0.9 above it, right at the expansion limit) and for
+                                // anyone airborne just over the surface, which made populated
+                                // sub-levels unload - physics switched off - as soon as they
+                                // crossed into an unloaded chunk with the player still on them.
                                 playerInhabited = !level.getPlayers(player -> {
-                                    final Vec3 position = player.getBoundingBox().getCenter();
-                                    return b.contains(position.x, position.y, position.z);
+                                    final net.minecraft.world.phys.AABB playerBox = player.getBoundingBox();
+                                    return b.intersects(new BoundingBox3d(
+                                            playerBox.minX, playerBox.minY, playerBox.minZ,
+                                            playerBox.maxX, playerBox.maxY, playerBox.maxZ));
                                 }).isEmpty();
                                 checkedPlayerInhabited = true;
                             }

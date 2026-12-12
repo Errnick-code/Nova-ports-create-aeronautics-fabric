@@ -325,6 +325,10 @@ public class ClientSubLevel extends SubLevel implements ClientSubLevelAccess {
         renderPose.rotationPoint().lerp(target.rotationPoint(), pt);
         renderPose.scale().lerp(target.scale(), pt);
 
+        // Actually record the partial tick this pose was computed for; without
+        // this the cache check above never hits for a fresh pose and a repeated
+        // partial tick (e.g. while paused/frozen) returned a stale pose.
+        this.lastRenderPosePartialTick = pt;
         return renderPose;
     }
 
