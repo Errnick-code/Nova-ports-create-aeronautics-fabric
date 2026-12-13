@@ -11,6 +11,7 @@
     ],
     "fabric-client-gametest": [
       "dev.eriksonn.aeronautics.gametest.ClientSkullRenderGameTest",
+      "dev.eriksonn.aeronautics.gametest.ClientPhysicsAssemblerGameTest",
       "dev.eriksonn.aeronautics.gametest.ClientPhysicsCollisionGameTest",
       "dev.eriksonn.aeronautics.gametest.ClientBeltGameTest"
     ]

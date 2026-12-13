@@ -51,8 +51,9 @@ public class PhysicsAssemblerGUIHandler extends BlockHoldInteraction {
 
             boolean inPlot = this.getSubLevelHolding() != null;
 
-            if ((inPlot && animatedValue < PULLED_THRESHOLD && lastAnimatedValue < PULLED_THRESHOLD) ||
-                    (!inPlot && lastAnimatedValue > 1.0 - PULLED_THRESHOLD && animatedValue > 1.0 - PULLED_THRESHOLD)) {
+            // Mouse movement can reach the endpoint and release the lever in the same tick.
+            // The previous tick's value is only used to interpolate the overlay.
+            if (inPlot ? animatedValue < PULLED_THRESHOLD : animatedValue > 1.0 - PULLED_THRESHOLD) {
                 VeilPacketManager.server().sendPacket(new AssemblePacket(this.getInteractionPos()));
                 inPlot = !inPlot;
                 be.setClientHoldLeverInPlace(true);

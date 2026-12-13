@@ -302,7 +302,9 @@ public class PhysicsAssemblerBlockEntity extends SmartBlockEntity implements IDi
                 this.primaryAssembler = true;
 
                 final BlockPos toAssemble = this.getBlockPos().relative(PhysicsAssemblerBlock.getStickyFacing(this.getBlockState()));
-                SimAssemblyHelper.assembleFromSingleBlock(level, this.getBlockPos(), toAssemble, true, true);
+                if (SimAssemblyHelper.assembleFromSingleBlock(level, this.getBlockPos(), toAssemble, true, true) == null) {
+                    throw AssemblyException.unmovableBlock(toAssemble, level.getBlockState(toAssemble));
+                }
 
                 this.lastException = null;
                 this.sendData();
