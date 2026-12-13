@@ -16,11 +16,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -67,7 +71,12 @@ public final class ClientPhysicsAssemblerGameTest implements FabricClientGameTes
                                             final BlockPos first, final boolean honey) {
         final var serverContext = singleplayer.getServer();
         final BlockPos assembler = first.above();
-        final List<Block> blocks = List.of(Blocks.OAK_PLANKS, Blocks.SPRUCE_PLANKS, Blocks.BIRCH_PLANKS);
+        final List<BlockState> blocks = List.of(Blocks.OAK_PLANKS.defaultBlockState(),
+                Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X),
+                Blocks.BIRCH_PLANKS.defaultBlockState());
+        final BlockPos destination = first.offset(8, 0, 5);
+        final Rotation turn = honey ? Rotation.COUNTERCLOCKWISE_90 : Rotation.CLOCKWISE_90;
+        final Direction resultAxis = turn.rotate(Direction.EAST);
         final List<UUID> previousBodies = serverContext.computeOnServer(server -> {
             final ServerLevel level = server.overworld();
             final var player = server.getPlayerList().getPlayers().getFirst();
@@ -75,8 +84,11 @@ public final class ClientPhysicsAssemblerGameTest implements FabricClientGameTes
             for (final BlockPos floor : BlockPos.betweenClosed(first.offset(-2, -1, -2), first.offset(4, -1, 2))) {
                 level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
             }
+            for (final BlockPos floor : BlockPos.betweenClosed(destination.offset(-2, -1, -4), destination.offset(2, -1, 4))) {
+                level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+            }
             for (int i = 0; i < blocks.size(); i++) {
-                level.setBlockAndUpdate(first.east(i), blocks.get(i).defaultBlockState());
+                level.setBlockAndUpdate(first.east(i), blocks.get(i));
             }
             level.setBlockAndUpdate(assembler, SimBlocks.PHYSICS_ASSEMBLER.getDefaultState()
                     .setValue(PhysicsAssemblerBlock.FACE, AttachFace.FLOOR));
@@ -85,57 +97,83 @@ public final class ClientPhysicsAssemblerGameTest implements FabricClientGameTes
             return SubLevelContainer.getContainer(level).getAllSubLevels().stream().map(body -> body.getUniqueId()).toList();
         });
         context.waitFor(client -> client.level != null && client.level.getBlockState(assembler).is(SimBlocks.PHYSICS_ASSEMBLER.get()));
-        // The second pass uses only the glue restored by disassembly.
-        runGluedRoundTrip(context, serverContext, first, blocks, honey, previousBodies);
-        runGluedRoundTrip(context, serverContext, first, blocks, honey, previousBodies);
+        runGluedRoundTrip(context, serverContext, first, Direction.EAST, blocks, honey, previousBodies, destination, turn);
+        // Check a second assembly using only the glue restored by rotated disassembly.
+        runGluedRoundTrip(context, serverContext, destination, resultAxis,
+                blocks.stream().map(state -> state.rotate(turn)).toList(), honey, previousBodies, null, Rotation.NONE);
     }
 
     private static void runGluedRoundTrip(final ClientGameTestContext context, final TestServerContext serverContext,
-                                         final BlockPos first, final List<Block> blocks, final boolean honey,
-                                         final List<UUID> previousBodies) {
+                                         final BlockPos first, final Direction axis, final List<BlockState> blocks,
+                                         final boolean honey, final List<UUID> previousBodies, final BlockPos destination,
+                                         final Rotation turn) {
         final BlockPos assembler = first.above();
         pullLever(context, assembler, -2000.0);
         context.waitFor(client -> client.level != null && client.level.getBlockState(assembler).isAir());
 
         final BlockPos plotAssembler = serverContext.computeOnServer(server -> {
             final ServerLevel level = server.overworld();
-            final var assembled = SubLevelContainer.getContainer(level).getAllSubLevels().stream()
+            final var container = SubLevelContainer.getContainer(level);
+            final var assembled = container.getAllSubLevels().stream()
                     .filter(body -> !previousBodies.contains(body.getUniqueId())).findFirst().orElseThrow();
             final var bounds = assembled.getPlot().getBoundingBox();
-            final BlockPos plotFirst = new BlockPos(bounds.minX(), bounds.minY(), bounds.minZ());
-            assertGluedBlocks(level, plotFirst, blocks, honey);
-            if (countGlue(level, first, first.east(blocks.size() - 1), honey) != 0) {
+            final int plotZ = axis == Direction.NORTH ? bounds.maxZ() : bounds.minZ();
+            final BlockPos plotFirst = new BlockPos(bounds.minX(), bounds.minY(), plotZ);
+            assertGluedBlocks(level, plotFirst, axis, blocks, honey);
+            if (countGlue(level, first, first.relative(axis, blocks.size() - 1), honey) != 0) {
                 throw new AssertionError("Assembly left a copy of the glue in the world");
             }
             for (int i = 0; i < blocks.size(); i++) {
-                if (!level.getBlockState(first.east(i)).isAir()) {
+                if (!level.getBlockState(first.relative(axis, i)).isAir()) {
                     throw new AssertionError("Assembly left a copy of " + blocks.get(i) + " in the world");
                 }
+            }
+            if (destination != null) {
+                final double yaw = turn == Rotation.COUNTERCLOCKWISE_90 ? Math.PI / 2.0 : -Math.PI / 2.0;
+                final var orientation = new Quaterniond().rotationY(yaw);
+                final Vec3 center = plotFirst.getCenter();
+                final var offset = new Vector3d(center.x, center.y, center.z).sub(assembled.logicalPose().rotationPoint());
+                final Vec3 target = destination.getCenter();
+                final var position = new Vector3d(target.x, target.y, target.z).sub(orientation.transform(offset));
+                final var pipeline = container.physicsSystem().getPipeline();
+                pipeline.teleport(assembled, position, orientation);
+                pipeline.resetVelocity(assembled);
+                server.getPlayerList().getPlayers().getFirst().teleportTo(target.x, target.y + 0.5, target.z + 3.0);
             }
             return plotFirst.above();
         });
         context.waitFor(client -> client.level != null && client.level.getBlockState(plotAssembler).is(SimBlocks.PHYSICS_ASSEMBLER.get()));
         context.waitTicks(25);
         pullLever(context, plotAssembler, 2000.0);
-        context.waitFor(client -> client.level != null && client.level.getBlockState(assembler).is(SimBlocks.PHYSICS_ASSEMBLER.get())
+        final BlockPos result = destination == null ? first : destination;
+        context.waitFor(client -> client.level != null && client.level.getBlockState(result.above()).is(SimBlocks.PHYSICS_ASSEMBLER.get())
                 && Sable.HELPER.getContaining(client.level, plotAssembler) == null);
         serverContext.runOnServer(server -> {
             final ServerLevel level = server.overworld();
-            assertGluedBlocks(level, first, blocks, honey);
+            if (destination == null) {
+                assertGluedBlocks(level, result, axis, blocks, honey);
+            } else {
+                assertGluedBlocks(level, result, turn.rotate(axis),
+                        blocks.stream().map(state -> state.rotate(turn)).toList(), honey);
+                if (!level.getBlockState(assembler).isAir()) {
+                    throw new AssertionError("Disassembly restored the assembler at its old position");
+                }
+            }
             if (Sable.HELPER.getContaining(level, plotAssembler) != null) {
                 throw new AssertionError("The disassembled blocks still have a sub-level");
             }
         });
     }
 
-    private static void assertGluedBlocks(final ServerLevel level, final BlockPos first,
-                                          final List<Block> blocks, final boolean honey) {
+    private static void assertGluedBlocks(final ServerLevel level, final BlockPos first, final Direction axis,
+                                          final List<BlockState> blocks, final boolean honey) {
         for (int i = 0; i < blocks.size(); i++) {
-            if (!level.getBlockState(first.east(i)).is(blocks.get(i))) {
-                throw new AssertionError("Expected " + blocks.get(i) + " at " + first.east(i));
+            final BlockPos pos = first.relative(axis, i);
+            if (!level.getBlockState(pos).equals(blocks.get(i))) {
+                throw new AssertionError("Expected " + blocks.get(i) + " at " + pos + ", got " + level.getBlockState(pos));
             }
         }
-        final int glueCount = countGlue(level, first, first.east(blocks.size() - 1), honey);
+        final int glueCount = countGlue(level, first, first.relative(axis, blocks.size() - 1), honey);
         if (glueCount != 1) {
             throw new AssertionError("Expected one " + (honey ? "Honey Glue" : "Super Glue") + " region, got " + glueCount);
         }
