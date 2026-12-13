@@ -2,15 +2,13 @@ package dev.simulated_team.simulated.mixin.ponder;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.zurrtum.create.client.catnip.render.AbstractEntityBlockLayer;
 import com.zurrtum.create.client.catnip.render.EntityBlockLightLayer;
 import org.joml.Matrix4f;
-import org.joml.Vector4f;
 import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
-
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Same pooled-layer guard as {@link EntityBlockLayerMixin}, for the light-only
@@ -22,28 +20,7 @@ import java.util.concurrent.CompletableFuture;
  * {@link ArrayIndexOutOfBoundsException}.
  */
 @Mixin(value = EntityBlockLightLayer.class, remap = false)
-public abstract class EntityBlockLightLayerMixin {
-
-    @Shadow
-    protected static Vector4f pos;
-
-    @Shadow
-    protected boolean recycle;
-
-    @Shadow
-    public CompletableFuture<Void> future;
-
-    @Shadow
-    public Vector4fc[] positions;
-
-    @Shadow
-    public int[] colors;
-
-    @Shadow
-    public float[] uvs;
-
-    @Shadow
-    public int[] lights;
+public abstract class EntityBlockLightLayerMixin extends AbstractEntityBlockLayer {
 
     @Shadow
     private static int capacity;

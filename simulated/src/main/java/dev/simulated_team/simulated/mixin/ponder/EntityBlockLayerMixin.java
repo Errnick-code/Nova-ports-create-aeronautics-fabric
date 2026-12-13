@@ -2,17 +2,15 @@ package dev.simulated_team.simulated.mixin.ponder;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.zurrtum.create.client.catnip.render.AbstractEntityBlockLayer;
 import com.zurrtum.create.client.catnip.render.EntityBlockLayer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-import org.joml.Vector4f;
 import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
-
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Guards Create Fly's {@code EntityBlockLayer.render} against the array-length
@@ -29,31 +27,7 @@ import java.util.concurrent.CompletableFuture;
  * captured before the loop.
  */
 @Mixin(value = EntityBlockLayer.class, remap = false)
-public abstract class EntityBlockLayerMixin {
-
-    @Shadow
-    protected static Vector4f pos;
-
-    @Shadow
-    protected static Vector3f normal;
-
-    @Shadow
-    protected boolean recycle;
-
-    @Shadow
-    public CompletableFuture<Void> future;
-
-    @Shadow
-    public Vector4fc[] positions;
-
-    @Shadow
-    public int[] colors;
-
-    @Shadow
-    public float[] uvs;
-
-    @Shadow
-    public int[] lights;
+public abstract class EntityBlockLayerMixin extends AbstractEntityBlockLayer {
 
     @Shadow
     private int overlay;
