@@ -1,9 +1,17 @@
 package dev.eriksonn.aeronautics.gametest;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.zurrtum.create.content.contraptions.glue.SuperGlueEntity;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.simulated_team.simulated.content.blocks.physics_assembler.PhysicsAssemblerBlock;
+import dev.simulated_team.simulated.content.blocks.physics_assembler.PhysicsAssemblerBlockEntity;
+import dev.simulated_team.simulated.content.blocks.physics_assembler.PhysicsAssemblerRenderer;
 import dev.simulated_team.simulated.content.entities.honey_glue.HoneyGlueEntity;
 import dev.simulated_team.simulated.events.SimulatedCommonClientEvents;
 import dev.simulated_team.simulated.index.SimBlocks;
@@ -14,7 +22,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RotatedPillarBlock;
@@ -27,6 +37,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.ByteOrder;
 import java.util.List;
 import java.util.UUID;
 
@@ -49,6 +60,7 @@ public final class ClientPhysicsAssemblerGameTest implements FabricClientGameTes
             });
             context.waitFor(client -> client.player != null && client.level != null
                     && client.level.getBlockState(assembler).is(SimBlocks.PHYSICS_ASSEMBLER.get()));
+            context.runOnClient(client -> verifyLeverGeometry((PhysicsAssemblerBlockEntity) client.level.getBlockEntity(assembler)));
 
             pullLever(context, assembler, -2000.0);
 
@@ -63,6 +75,30 @@ public final class ClientPhysicsAssemblerGameTest implements FabricClientGameTes
 
             verifyGluedRoundTrip(context, singleplayer, new BlockPos(25, 150, 8), true);
             verifyGluedRoundTrip(context, singleplayer, new BlockPos(43, 150, 8), false);
+        }
+    }
+
+    private static void verifyLeverGeometry(final PhysicsAssemblerBlockEntity assembler) {
+        final PoseStack pose = new PoseStack();
+        pose.translate(3.0, 5.0, 7.0);
+        final VertexFormat format = DefaultVertexFormat.ENTITY;
+        try (var storage = new ByteBufferBuilder(4096)) {
+            final BufferBuilder buffer = new BufferBuilder(storage, VertexFormat.Mode.QUADS, format);
+            PhysicsAssemblerRenderer.renderInSubLevel(assembler, 0.0f, pose, layer -> buffer,
+                    LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+            try (var mesh = buffer.buildOrThrow()) {
+                final var vertices = mesh.vertexBuffer().order(ByteOrder.nativeOrder());
+                final int positionOffset = format.getOffset(VertexFormatElement.POSITION);
+                for (int vertex = vertices.position(); vertex < vertices.limit(); vertex += format.getVertexSize()) {
+                    final int offset = vertex + positionOffset;
+                    final float x = vertices.getFloat(offset);
+                    final float y = vertices.getFloat(offset + Float.BYTES);
+                    final float z = vertices.getFloat(offset + 2 * Float.BYTES);
+                    if (!(x > 3 && x < 4 && y > 5 && y < 6.2f && z > 7 && z < 8)) {
+                        throw new AssertionError("Assembler handle rendered outside its translated block at " + x + ", " + y + ", " + z);
+                    }
+                }
+            }
         }
     }
 

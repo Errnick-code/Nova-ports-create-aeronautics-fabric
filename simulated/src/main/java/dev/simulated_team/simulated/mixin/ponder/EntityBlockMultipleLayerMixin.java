@@ -7,6 +7,9 @@ import com.zurrtum.create.client.catnip.render.SuperByteBufferRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Null/bounds guard for the pooled aggregator layer used by every Ponder scene
@@ -37,6 +40,15 @@ public abstract class EntityBlockMultipleLayerMixin {
 
     @Shadow
     private static EntityBlockMultipleLayer[] used;
+
+    @Inject(method = "add", at = @At("HEAD"))
+    private void simulated$recycleChildrenThroughParent(final SuperByteBufferRenderState layer, final CallbackInfo ci) {
+        // The parent recycles its children. Queuing them separately would put
+        // the same layer and its arrays into their pools twice.
+        if (layer instanceof final AbstractEntityBlockLayerAccessor child) {
+            child.simulated$setAutoRecycle(false);
+        }
+    }
 
     private void simulated$markRecycle() {
         if (!this.recycle) {

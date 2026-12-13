@@ -8,9 +8,12 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.joml.Vector4fc;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
  * Guards Create Fly's {@code EntityBlockLayer.render} against the array-length
@@ -29,6 +32,9 @@ import org.spongepowered.asm.mixin.Shadow;
 @Mixin(value = EntityBlockLayer.class, remap = false)
 public abstract class EntityBlockLayerMixin extends AbstractEntityBlockLayer {
 
+    @Shadow @Final
+    private PoseStack.Pose pose;
+
     @Shadow
     private int overlay;
 
@@ -43,6 +49,13 @@ public abstract class EntityBlockLayerMixin extends AbstractEntityBlockLayer {
 
     @Shadow
     private static EntityBlockLayer[] used;
+
+    // Create Fly 6.0.9-4 accidentally passes the caller's pose twice here.
+    @ModifyArg(method = "renderInto", at = @At(value = "INVOKE", target =
+            "Lcom/zurrtum/create/client/catnip/render/SuperByteBuffer;mul(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lcom/mojang/blaze3d/vertex/PoseStack$Pose;)V"), index = 1)
+    private PoseStack.Pose simulated$applyModelPose(final PoseStack.Pose callerPose) {
+        return this.pose;
+    }
 
     /**
      * @author Nova ports (crash guard)

@@ -35,6 +35,7 @@
     "new_ponder.PonderUIMixin",
     "physics_staff.GuiGraphicsMixin",
     "shader_compat.GhostBlockRendererMixin",
+    "ponder.AbstractEntityBlockLayerAccessor",
     "ponder.PonderLocalizationMixin",
     "ponder.EntityBlockLayerMixin",
     "ponder.EntityBlockLightLayerMixin",
