@@ -37,6 +37,8 @@ jobs:
           grep -F "AERONAUTICS_PRODUCTION_SERVER_SMOKE_OK" server-smoke.log
       - name: Smoke-test packaged artifact in a client
         shell: bash
+        env:
+          ALSOFT_DRIVERS: 'null'
         run: |
           set -o pipefail
           ./gradlew :aeronautics:runProductionClientSmoke --stacktrace 2>&1 | tee client-smoke.log
