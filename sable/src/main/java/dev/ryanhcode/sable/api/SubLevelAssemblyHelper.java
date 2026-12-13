@@ -110,15 +110,12 @@ public class SubLevelAssemblyHelper {
         SubLevelAssemblyHelper.moveOtherStuff(level, transform, blocks, bounds);
         SubLevelAssemblyHelper.moveBlocks(level, transform, blocks);
 
-        // Blocks were moved into the plot with direct chunk writes, which do not
-        // reliably go through the block-change callbacks that keep the mass
-        // tracker up to date, and the pipeline body was registered (at allocation
-        // time) with an empty tracker. Rebuild the tracker from the finished plot
-        // so the centre of mass below, and the stats re-upload before teleport,
-        // match the blocks actually present - otherwise a split-off piece keeps
-        // the empty body's mass properties (wrong inertia/buoyancy, e.g. sinking
-        // straight through the surface instead of floating).
-        subLevel.buildMassTracker();
+        // The native body was registered before the blocks were moved. Refresh
+        // both the block mass and the merged mass before reading the new center.
+        if (!subLevel.isRemoved()) {
+            subLevel.buildMassTracker();
+            subLevel.updateMergedMassData(1.0f);
+        }
 
         final Vector3dc centerOfMass = subLevel.getMassTracker().getCenterOfMass();
         Vec3 subLevelCenter = Vec3.atLowerCornerOf(anchor);

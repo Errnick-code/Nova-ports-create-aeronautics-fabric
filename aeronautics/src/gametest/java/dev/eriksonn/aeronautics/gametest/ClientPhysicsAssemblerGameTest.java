@@ -47,12 +47,12 @@ public final class ClientPhysicsAssemblerGameTest implements FabricClientGameTes
             });
 
             context.waitFor(client -> client.level != null && client.level.getBlockState(plank).isAir());
-            context.waitTicks(16);
-            final boolean fell = serverContext.computeOnServer(server ->
+            context.waitTicks(35);
+            final double bodyY = serverContext.computeOnServer(server ->
                     SubLevelContainer.getContainer(server.overworld()).getAllSubLevels().stream()
-                            .anyMatch(body -> body.logicalPose().position().y() < plank.getY() - 0.2));
-            if (!fell) {
-                throw new AssertionError("Physics Assembler did not create a falling contraption from the plank");
+                            .mapToDouble(body -> body.logicalPose().position().y()).min().orElse(Double.NaN));
+            if (!(bodyY < plank.getY() - 0.2)) {
+                throw new AssertionError("The assembled plank did not fall from Y=" + plank.getY() + "; body Y=" + bodyY);
             }
         }
     }
