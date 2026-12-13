@@ -42,7 +42,9 @@ public class HotAirBurnerRenderer extends SmartBlockEntityRenderer<HotAirBurnerB
                 .color(SimColors.redstone(signalStrength))
                 .renderInto(ms.last(), vb);
 
-        if (signalStrength <= 0.0) {
+        // Sodium also submits moving blocks during Iris's shadow pass.
+        // The procedural flame is drawn after the main scene composite.
+        if (signalStrength <= 0.0 || OptionalShaderMods.isRenderingShadowPass()) {
             return;
         }
 

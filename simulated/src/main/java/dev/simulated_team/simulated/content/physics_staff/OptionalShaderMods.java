@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 
 public final class OptionalShaderMods {
     private static final Method IRIS_PACK_IN_USE = findIrisPackMethod();
+    private static final IrisShadowPass IRIS_SHADOW_PASS = findIrisShadowPass();
 
     private OptionalShaderMods() {
     }
@@ -24,6 +25,10 @@ public final class OptionalShaderMods {
         } catch (final ReflectiveOperationException | LinkageError ignored) {
             return false;
         }
+    }
+
+    public static boolean isRenderingShadowPass() {
+        return IRIS_SHADOW_PASS != null && IRIS_SHADOW_PASS.isRendering();
     }
 
     /**
@@ -64,6 +69,30 @@ public final class OptionalShaderMods {
                     .getMethod("isPackInUseQuick");
         } catch (final ReflectiveOperationException | LinkageError ignored) {
             return null;
+        }
+    }
+
+    private static IrisShadowPass findIrisShadowPass() {
+        if (!isIrisLoaded()) {
+            return null;
+        }
+
+        try {
+            final Class<?> apiClass = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            final Object api = apiClass.getMethod("getInstance").invoke(null);
+            return new IrisShadowPass(api, apiClass.getMethod("isRenderingShadowPass"));
+        } catch (final ReflectiveOperationException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private record IrisShadowPass(Object api, Method method) {
+        private boolean isRendering() {
+            try {
+                return (boolean) this.method.invoke(this.api);
+            } catch (final ReflectiveOperationException | LinkageError ignored) {
+                return false;
+            }
         }
     }
 }
