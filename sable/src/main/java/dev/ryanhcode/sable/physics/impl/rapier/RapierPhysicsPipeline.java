@@ -148,6 +148,29 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
         Rapier3D.tick(this.scene.handle(), timeStep);
     }
 
+    // The custom voxel dispatcher does not implement Rapier shape casts.
+    // Sample contacts before a fast body can cross a block between steps.
+    private static final double MAX_TRAVEL_PER_STEP = 0.4;
+    private static final int MAX_COLLISION_STEPS = 32;
+
+    private int collisionSteps(final double timeStep) {
+        final Vector3d velocity = new Vector3d();
+        int steps = 1;
+        for (final ServerSubLevel body : this.activeSubLevels.values()) {
+            if (body.isRemoved()) continue;
+            final double speed = this.getLinearVelocity(body, velocity).length();
+            final double spin = this.getAngularVelocity(body, velocity).length();
+            final BoundingBox3ic bounds = body.getPlot().getBoundingBox();
+            // The center of mass can be off-center, so use the full diagonal.
+            final double diameter = Vector3d.length(bounds.maxX() - bounds.minX() + 1.0,
+                    bounds.maxY() - bounds.minY() + 1.0, bounds.maxZ() - bounds.minZ() + 1.0);
+            final double travel = (speed + spin * diameter) * timeStep;
+            steps = Math.max(steps, (int) Math.ceil(travel / MAX_TRAVEL_PER_STEP));
+            if (steps >= MAX_COLLISION_STEPS) return MAX_COLLISION_STEPS;
+        }
+        return steps;
+    }
+
     /**
      * Runs a physics substep with a time step of {@code 1.0 / 20.0 / substeps} seconds.
      *
@@ -156,7 +179,10 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
     @Override
     public void physicsTick(final double timeStep) {
         this.updateContraptionPoses();
-        Rapier3D.step(this.scene.handle(), timeStep);
+        final int steps = this.collisionSteps(timeStep);
+        for (int i = 0; i < steps; i++) {
+            Rapier3D.step(this.scene.handle(), timeStep / steps);
+        }
 
         for (final PhysicsPipelineBody queuedWakeUp : this.queuedWakeUps) {
             if (queuedWakeUp.isRemoved()) {
