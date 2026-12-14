@@ -73,6 +73,10 @@ public class PhysicsStaffRenderHandler {
         }
 
         renderSelectionBoxContents(bufferSource, ps, camera);
+        // Flush the final layer while the world camera transform is still bound.
+        if (bufferSource instanceof final MultiBufferSource.BufferSource buffers) {
+            buffers.endBatch(SimRenderTypes.staffSelectionEdge());
+        }
     }
 
     /**

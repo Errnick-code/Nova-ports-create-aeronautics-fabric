@@ -263,6 +263,9 @@ public class PhysicsStaffServerHandler extends SavedData {
     }
 
     private static class DragSession {
+        // Keep the motor target within one voxel of the actual grab point.
+        // Rebase every substep so pressure against a wall cannot build up.
+        private static final double MAX_ANCHOR_LEAD = 0.75;
         private final UUID playerUUID;
         private final Vector3d plotAnchor = new Vector3d();
         private final Vector3d playerRelativeGoal = new Vector3d();
@@ -317,6 +320,13 @@ public class PhysicsStaffServerHandler extends SavedData {
                 final double eyePosZ = Mth.lerp(partialTick, player.zOld, player.getZ());
 
                 this.localGoal.set(this.playerRelativeGoal).add(eyePosX, eyePosY, eyePosZ);
+                final var anchor = this.subLevel.logicalPose().transformPosition(JOMLConversion.toMojang(this.plotAnchor));
+                final double distance = this.localGoal.distance(anchor.x, anchor.y, anchor.z);
+                if (distance > MAX_ANCHOR_LEAD) {
+                    this.localGoal.sub(anchor.x, anchor.y, anchor.z)
+                            .mul(MAX_ANCHOR_LEAD / distance)
+                            .add(anchor.x, anchor.y, anchor.z);
+                }
                 this.orientation.transformInverse(this.localGoal);
 
                 this.constraint.setMotor(ConstraintJointAxis.LINEAR_X, this.localGoal.x(), linearStiffness, linearDamping, false, 0.0);
