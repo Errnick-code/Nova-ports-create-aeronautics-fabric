@@ -344,22 +344,15 @@ public class LaunchedPlungerEntity extends ThrowableProjectile {
         this.removeConstraint();
         this.noPhysics = true;
 
-        final SubLevel subLevel = Sable.HELPER.getContaining(this.level(), blockHitResult.getLocation());
-
-        Vec3 selfPos = this.position();
-        Vec3 diff = blockHitResult.getLocation().subtract(this.position());
-        if (subLevel != null) { // add us to the sublevel
-            selfPos = subLevel.logicalPose().transformPositionInverse(selfPos);
-            diff = blockHitResult.getLocation().subtract(selfPos);
-        }
-
-        this.setDeltaMovement(diff);
-        final Vec3 nudge = diff.normalize().scale(0.05F);
-        this.setPosRaw(selfPos.x() - nudge.x(), selfPos.y() - nudge.y(), selfPos.z() - nudge.z());
+        // Sable's hit already uses the struck block's coordinates. In 26.1
+        // ThrowableProjectile also moves to that hit before invoking this hook.
+        final Vec3 normal = Vec3.atLowerCornerOf(blockHitResult.getDirection().getUnitVec3i());
+        this.setDeltaMovement(Vec3.ZERO);
+        this.setPos(blockHitResult.getLocation().add(normal.scale(0.05)));
 
         this.setData(IS_PLUNGED, true);
         this.setData(PLUNGED_DIRECTION, blockHitResult.getDirection());
-        this.setData(PLUNGED_BLOCK_POS, blockHitResult.getBlockPos());
+        this.setData(PLUNGED_BLOCK_POS, blockHitResult.getBlockPos().immutable());
 
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(), SimSoundEvents.PLUNGER_PLACE.event(), SoundSource.PLAYERS, 1.0f, 1.0f);
     }

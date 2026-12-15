@@ -68,7 +68,7 @@ public class DiagramEntity extends HangingEntity implements ISyncPersistentData,
     private static final Map<ResourceKey<Level>, Map<ServerSubLevel, DiagramRecordingTicket>> queuedDiagramRecordings = new WeakHashMap<>();
 
     protected int size;
-    protected Direction verticalOrientation;
+    protected Direction verticalOrientation = Direction.NORTH;
     protected DiagramConfig config;
 
     public static DiagramEntity create(final EntityType<? extends HangingEntity> entityType, final Level world) {
@@ -219,9 +219,15 @@ public class DiagramEntity extends HangingEntity implements ISyncPersistentData,
     }
 
     protected void updateFacingWithBoundingBox(final Direction facing, final Direction verticalOrientation) {
-        Objects.requireNonNull(facing);
-        this.setDirectionRaw(facing);
         this.verticalOrientation = verticalOrientation;
+        this.setDirection(facing);
+    }
+
+    // Synced facing changes also call this method. Diagrams support floors
+    // and ceilings in addition to the wall faces accepted by HangingEntity.
+    @Override
+    protected void setDirection(final Direction facing) {
+        this.setDirectionRaw(Objects.requireNonNull(facing));
         if (facing.getAxis()
                 .isHorizontal()) {
             this.setXRot(0.0F);
