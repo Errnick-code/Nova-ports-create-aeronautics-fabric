@@ -1,3 +1,6 @@
+Fabric 26.1.2 propeller bearing rendering fix
+- Render attached sails on ordinary and gyroscopic propeller bearings in the fixed world when Flywheel is active. Keep the existing moving-platform renderer and avoid drawing the same contraption twice.
+
 Fabric 26.1.2 fixes
 - Keep the Swivel Bearing plate attached to its base when a structure is assembled. Restore the joint against the actual block and wait for saved plots before reconnecting them.
 - Restore moving parts on Sable platforms with the vanilla renderer and Flywheel enabled, including wooden and andesite propellers, the throttle handle and the Swivel Bearing cog.
