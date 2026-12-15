@@ -13,6 +13,7 @@ import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.index.SableTags;
 import dev.ryanhcode.sable.platform.SableAssemblyPlatform;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyHelper;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
@@ -467,12 +468,28 @@ public class SubLevelAssemblyHelper {
             i++;
         }
 
+        // Removing the last mass-bearing block destroys everything left in the
+        // plot. Clear transferred massless attachments first, regardless of
+        // traversal order. Leave unrelated blocks to normal plot cleanup.
+        Iterable<BlockPos> removalOrder = blocks;
+        if (Sable.HELPER.getContaining(level, firstBlock) != null) {
+            final List<BlockPos> massless = new ArrayList<>();
+            final List<BlockPos> supports = new ArrayList<>();
+            for (final BlockPos pos : blocks) {
+                final BlockState state = accelerator.getBlockState(pos);
+                final boolean weightless = state.isAir() || PhysicsBlockPropertyHelper.getMass(level, pos, state) == 0.0;
+                (weightless ? massless : supports).add(pos.immutable());
+            }
+            massless.addAll(supports);
+            removalOrder = massless;
+        }
+
         SableAssemblyPlatform.INSTANCE.setIgnoreOnPlace(resultingLevel, true);
         // Piston moves notify neighbors immediately, even for raw chunk writes.
         // A wire can then drop after its support moved but before its own removal.
         record Removal(BlockPos pos, BlockState state) {}
         final List<Removal> removed = new ArrayList<>();
-        for (final BlockPos block : blocks) {
+        for (final BlockPos block : removalOrder) {
             try {
                 final LevelChunk chunk = accelerator.getChunk(SectionPos.blockToSectionCoord(block.getX()),
                         SectionPos.blockToSectionCoord(block.getZ()));
