@@ -52,7 +52,7 @@ public class SwivelBearingPlateBlockEntity extends LegacyKineticBlockEntity impl
     }
 
     private void destroyBearing() {
-        if (this.parent != null && this.getLevel().getBlockState(this.parent).is(SimBlocks.SWIVEL_BEARING)) {
+        if (this.parent != null && this.getLevel().getBlockState(this.parent).is(SimBlocks.SWIVEL_BEARING.get())) {
             this.getLevel().destroyBlock(this.parent, false);
         }
     }
@@ -175,7 +175,7 @@ public class SwivelBearingPlateBlockEntity extends LegacyKineticBlockEntity impl
                 final UUID subLevelID = sbe.getSubLevelID();
                 final UUID newID = newSublevel.getUniqueId();
 
-                if (newID != subLevelID) {
+                if (!newID.equals(subLevelID)) {
                     sbe.setSubLevelID(newSublevel.getUniqueId());
                     sbe.reattachConstraint(newSublevel, true);
                 }

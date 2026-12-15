@@ -1,6 +1,9 @@
 package dev.simulated_team.simulated.compat.create;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.platform.SableLoaderPlatform;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -16,6 +19,7 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
         implements BlockEntityRenderer<T, SmartBlockEntityRenderer.RenderState<T>> {
     private final com.zurrtum.create.client.foundation.blockEntity.renderer.SmartBlockEntityRenderer<com.zurrtum.create.foundation.blockEntity.SmartBlockEntity,
             com.zurrtum.create.client.foundation.blockEntity.renderer.SmartBlockEntityRenderer.SmartRenderState> createRenderer;
+    private static final boolean SODIUM_IMMEDIATE_PASS = SableLoaderPlatform.INSTANCE.isModLoaded("sodium");
     private boolean renderingInSubLevel;
 
     public SmartBlockEntityRenderer(final BlockEntityRendererProvider.Context context) {
@@ -36,6 +40,11 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
         }
         state.blockEntity = blockEntity;
         state.partialTicks = partialTicks;
+        // Flywheel's world visuals do not carry Sable's moving plot transform.
+        // Sodium already draws the registered parts in its own immediate pass.
+        state.usePlotTransform = !SODIUM_IMMEDIATE_PASS && blockEntity.hasLevel()
+                && blockEntity.getLevel() == Minecraft.getInstance().level
+                && Sable.HELPER.getContaining(blockEntity) != null;
     }
 
     @Override
@@ -47,8 +56,17 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
             return;
         }
 
-        RenderBridge.submit(poseStack, queue, (legacyPose, buffers) -> renderSafe(state.blockEntity, state.partialTicks, legacyPose,
-                buffers, state.lightCoords, OverlayTexture.NO_OVERLAY));
+        // Use the same context for both layer discovery and deferred replay:
+        // otherwise the Flywheel guard can hide every layer on the first pass.
+        RenderBridge.submit(poseStack, queue, (legacyPose, buffers) -> {
+            if (state.usePlotTransform) {
+                renderExplicitlyInSubLevel(state.blockEntity, state.partialTicks, legacyPose,
+                        buffers, state.lightCoords, OverlayTexture.NO_OVERLAY);
+            } else {
+                renderSafe(state.blockEntity, state.partialTicks, legacyPose,
+                        buffers, state.lightCoords, OverlayTexture.NO_OVERLAY);
+            }
+        });
     }
 
     protected boolean shouldSkipLegacyRender(final T blockEntity) {
@@ -60,8 +78,8 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
     }
 
     /**
-     * Runs only when an individual block-entity type has opted into Sable's
-     * immediate moving-sublevel renderer.
+     * Render moving geometry with the plot transform, either from the vanilla
+     * submit queue or from Sable's opt-in Sodium immediate renderer.
      */
     public final void renderExplicitlyInSubLevel(final T blockEntity, final float partialTicks, final PoseStack poseStack,
                                                  final MultiBufferSource bufferSource, final int light, final int overlay) {
@@ -92,5 +110,6 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
                 new com.zurrtum.create.client.foundation.blockEntity.renderer.SmartBlockEntityRenderer.SmartRenderState();
         private T blockEntity;
         private float partialTicks;
+        private boolean usePlotTransform;
     }
 }
