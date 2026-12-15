@@ -6,6 +6,7 @@
   "environment": "*",
   "entrypoints": {
     "fabric-gametest": [
+      "dev.eriksonn.aeronautics.gametest.SwivelBearingGameTests",
       "dev.eriksonn.aeronautics.gametest.generated.GeneratedPonderGameTests",
       "dev.eriksonn.aeronautics.gametest.FunctionalGameTests"
     ],

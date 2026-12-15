@@ -1,3 +1,9 @@
+Fabric 26.1.2 fixes
+- Keep the Swivel Bearing plate attached to its base when a structure is assembled. Restore the joint against the actual block and wait for saved plots before reconnecting them.
+- Restore moving parts on Sable platforms with the vanilla renderer and Flywheel enabled, including wooden and andesite propellers, the throttle handle and the Swivel Bearing cog.
+- Restore the missing Auger Shaft and Auger Cog visuals on fixed blocks with Flywheel, and include both variants in Sodium's existing plot pass.
+- Add a Fabric GameTest for a suspended Swivel Bearing: its payload must stay attached under gravity and return to the correct block on disassembly.
+
 Additions
 - Add new texture for the Gyroscopic Mechanism
 - Add FE transfer capability to Docking Connectors

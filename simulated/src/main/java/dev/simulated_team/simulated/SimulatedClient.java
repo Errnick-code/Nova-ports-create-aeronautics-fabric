@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.zurrtum.create.AllBlockEntityTypes;
 import com.zurrtum.create.client.AllBlockEntityBehaviours;
 import com.zurrtum.create.client.content.redstone.link.LinkBehaviour;
+import com.zurrtum.create.client.content.kinetics.base.SingleAxisRotatingVisual;
 import com.zurrtum.create.client.content.kinetics.transmission.SplitShaftVisual;
 import com.zurrtum.create.client.foundation.blockEntity.behaviour.audio.KineticAudioBehaviour;
 import com.zurrtum.create.client.flywheel.lib.visualization.SimpleBlockEntityVisualizer;
@@ -20,6 +21,7 @@ import dev.simulated_team.simulated.compat.create.SableCreateBlockEntityRenderer
 import dev.simulated_team.simulated.compat.create.SableCreateKineticRenderer;
 import dev.simulated_team.simulated.compat.create.SmartBlockEntityRenderer;
 import dev.simulated_team.simulated.content.blocks.analog_transmission.AnalogTransmissionVisual;
+import dev.simulated_team.simulated.content.blocks.auger_shaft.AugerCogVisual;
 import dev.simulated_team.simulated.content.blocks.directional_gearshift.DirectionalGearshiftRenderer;
 import dev.simulated_team.simulated.content.blocks.gimbal_sensor.GimbalSensorRenderer;
 import dev.simulated_team.simulated.content.blocks.gimbal_sensor.GimbalSensorVisual;
@@ -232,12 +234,7 @@ public class SimulatedClient {
                             renderRegisteredLegacyRenderer(be, partialTick, poseStack, bufferSource, light, overlay);
                         }
                     });
-            registerSableImmediateRenderer(register, rendererType, SimBlockEntityTypes.AUGER_SHAFT.get(),
-                    (be, partialTick, poseStack, bufferSource, light, overlay) -> {
-                        if (be.getBlockState().is(SimBlocks.AUGER_COG.get())) {
-                            renderRegisteredLegacyRenderer(be, partialTick, poseStack, bufferSource, light, overlay);
-                        }
-                    });
+            registerLegacySubLevelRenderer(register, rendererType, SimBlockEntityTypes.AUGER_SHAFT.get());
             registerLegacySubLevelRenderer(register, rendererType, SimBlockEntityTypes.TORSION_SPRING.get());
             registerSableImmediateRenderer(register, rendererType, SimBlockEntityTypes.DIRECTIONAL_GEARSHIFT.get(),
                     (be, partialTick, poseStack, bufferSource, light, overlay) ->
@@ -375,6 +372,14 @@ public class SimulatedClient {
     }
 
     private static void registerVisuals() {
+        // Both variants share one block entity. Keep the renderer for the cog's
+        // redstone indicators; the shaft itself is drawn by Flywheel in-world.
+        SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.AUGER_SHAFT.get())
+                .factory((context, be, partialTick) -> be.getBlockState().is(SimBlocks.AUGER_COG.get())
+                        ? new AugerCogVisual(context, be, partialTick)
+                        : SingleAxisRotatingVisual.shaft(context, be, partialTick))
+                .neverSkipVanillaRender()
+                .apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.SIMPLE_BE.get()).factory(AnalogTransmissionVisual::new).apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.TORSION_SPRING.get()).factory(TorsionSpringVisual::new).apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.GIMBAL_SENSOR.get()).factory(GimbalSensorVisual::new).apply();
