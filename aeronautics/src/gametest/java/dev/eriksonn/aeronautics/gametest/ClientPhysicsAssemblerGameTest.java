@@ -8,6 +8,11 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.zurrtum.create.content.contraptions.glue.SuperGlueEntity;
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
+import dev.simulated_team.simulated.util.SimAssemblyHelper;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Items;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.simulated_team.simulated.content.blocks.physics_assembler.PhysicsAssemblerBlock;
 import dev.simulated_team.simulated.content.blocks.physics_assembler.PhysicsAssemblerBlockEntity;
@@ -75,6 +80,43 @@ public final class ClientPhysicsAssemblerGameTest implements FabricClientGameTes
 
             verifyGluedRoundTrip(context, singleplayer, new BlockPos(25, 150, 8), true);
             verifyGluedRoundTrip(context, singleplayer, new BlockPos(43, 150, 8), false);
+            serverContext.runOnServer(server -> verifyWireTransfer(server.overworld(), new BlockPos(43, 158, 8)));
+        }
+    }
+
+    private static void verifyWireTransfer(final ServerLevel level, final BlockPos start) {
+        final BlockPos end = start.east();
+        final var positions = List.of(start, end, start.above(), end.above());
+        level.setBlockAndUpdate(start, Blocks.REDSTONE_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(end, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(start.above(), Blocks.REDSTONE_WIRE.defaultBlockState());
+        level.setBlockAndUpdate(end.above(), Blocks.REDSTONE_WIRE.defaultBlockState());
+        final int before = droppedDust(level);
+        for (int cycle = 0; cycle < 3; cycle++) {
+            final var body = SubLevelAssemblyHelper.assembleBlocks(level, start, positions, BoundingBox3i.from(positions));
+            final var center = body.getPlot().getCenterBlock();
+            verifyWires(level, center, before);
+            SimAssemblyHelper.disassembleSubLevel(level, body, center, start, Rotation.NONE, false);
+            verifyWires(level, start, before);
+            if (!body.isRemoved()) body.markRemoved();
+        }
+    }
+
+    private static int droppedDust(final ServerLevel level) {
+        int count = 0;
+        for (final var entity : level.getAllEntities()) {
+            if (entity instanceof ItemEntity drop && drop.getItem().is(Items.REDSTONE)) {
+                count += drop.getItem().getCount();
+            }
+        }
+        return count;
+    }
+
+    private static void verifyWires(final ServerLevel level, final BlockPos base, final int before) {
+        if (!level.getBlockState(base.above()).is(Blocks.REDSTONE_WIRE)
+                || !level.getBlockState(base.east().above()).is(Blocks.REDSTONE_WIRE)
+                || droppedDust(level) != before) {
+            throw new AssertionError("Wire transfer lost a block or produced extra dust at " + base);
         }
     }
 

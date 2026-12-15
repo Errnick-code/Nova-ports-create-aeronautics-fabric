@@ -468,23 +468,29 @@ public class SubLevelAssemblyHelper {
         }
 
         SableAssemblyPlatform.INSTANCE.setIgnoreOnPlace(resultingLevel, true);
-        // destroy all the old blocks
+        // Piston moves notify neighbors immediately, even for raw chunk writes.
+        // A wire can then drop after its support moved but before its own removal.
+        record Removal(BlockPos pos, BlockState state) {}
+        final List<Removal> removed = new ArrayList<>();
         for (final BlockPos block : blocks) {
             try {
                 final LevelChunk chunk = accelerator.getChunk(SectionPos.blockToSectionCoord(block.getX()),
                         SectionPos.blockToSectionCoord(block.getZ()));
 
                 level.updatePOIOnBlockStateChange(block, chunk.getBlockState(block), airState);
-                chunk.setBlockState(block, airState, Block.UPDATE_MOVE_BY_PISTON);
+                final BlockState old = chunk.setBlockState(block, airState, Block.UPDATE_SKIP_ALL_SIDEEFFECTS);
+                if (old != null) {
+                    removed.add(new Removal(block.immutable(), old));
+                }
             } catch (final Exception e) {
                 Sable.LOGGER.error("Failed to destroy old block during assembly {}", block, e);
             }
         }
         SableAssemblyPlatform.INSTANCE.setIgnoreOnPlace(resultingLevel, false);
 
-        for (final BlockPos block : blocks) {
-            final BlockState subLevelState = airState;
-            resultingLevel.sendBlockUpdated(block, Blocks.STONE.defaultBlockState(), subLevelState, 3);
+        for (final Removal removal : removed) {
+            removal.state().affectNeighborsAfterRemoval(level, removal.pos(), true);
+            level.sendBlockUpdated(removal.pos(), removal.state(), airState, Block.UPDATE_ALL);
         }
     }
 
