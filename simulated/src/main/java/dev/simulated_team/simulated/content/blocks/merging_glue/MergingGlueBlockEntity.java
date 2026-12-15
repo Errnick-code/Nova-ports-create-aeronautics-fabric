@@ -68,36 +68,47 @@ public class MergingGlueBlockEntity extends SmartBlockEntity implements BlockEnt
     public void tick() {
         super.tick();
 
-        final boolean serverSide = !this.level.isClientSide();
-        if (serverSide && this.isController && this.ageTicks > DURATION + WAIT_ASSEMBLE) {
+        if (this.level.isClientSide()) {
+            this.ageTicks++;
+            return;
+        }
+        final MergingGlueBlockEntity partner = this.getPartnerGlue();
+        if (this.ageTicks > 10 * 20 || partner == null || !this.worldPosition.equals(partner.partnerPosition)) {
+            this.breakGlue();
+            return;
+        }
+        // Only the link is persisted. Rebuild the transient alignment after a reload.
+        if (this.isController && (!this.hasControllingValues || this.endRotation == null)) {
+            this.startControlling(partner);
+            this.ageTicks = 0;
+            if (this.endRotation == null) {
+                this.breakGlue();
+                return;
+            }
+        }
+        if (this.isController && this.ageTicks > DURATION + WAIT_ASSEMBLE) {
 
             final SubLevel subLevel = Sable.HELPER.getContaining(this);
             final SubLevel partnerSubLevel = Sable.HELPER.getContaining(this.level, this.partnerPosition);
 
-            if (partnerSubLevel instanceof final ServerSubLevel partnerServerSubLevel) {
-                if (partnerServerSubLevel.getMassTracker().getMass() < ((ServerSubLevel) subLevel).getMassTracker().getMass()) {
-                    final MergingGlueBlockEntity partner = this.getPartnerGlue();
-
-                    if (partner != null) {
-                        this.breakGlue();
-                        partner.disassembleToPartner(switch (this.endRotation) {
-                            case NONE -> Rotation.NONE;
-                            case CLOCKWISE_90 ->  Rotation.COUNTERCLOCKWISE_90;
-                            case COUNTERCLOCKWISE_90 -> Rotation.CLOCKWISE_90;
-                            case CLOCKWISE_180 -> Rotation.CLOCKWISE_180;
-                        });
-                        return;
-                    }
-                }
+            final Rotation rotation = this.endRotation;
+            if (!(subLevel instanceof final ServerSubLevel source)
+                    || !(partnerSubLevel instanceof final ServerSubLevel target) || source == target) {
+                this.breakGlue();
+                return;
             }
-
+            final boolean movePartner = target.getMassTracker().getMass() < source.getMassTracker().getMass();
             this.breakGlue();
-            this.disassembleToPartner(this.endRotation);
+            if (movePartner) {
+                partner.disassembleToPartner(switch (rotation) {
+                    case CLOCKWISE_90 -> Rotation.COUNTERCLOCKWISE_90;
+                    case COUNTERCLOCKWISE_90 -> Rotation.CLOCKWISE_90;
+                    default -> rotation;
+                });
+            } else {
+                this.disassembleToPartner(rotation);
+            }
             return;
-        }
-
-        if (serverSide && (this.ageTicks > 10 * 20 || this.partnerPosition == null || (!this.hasControllingValues && this.isController))) {
-            this.breakGlue();
         }
 
         this.ageTicks++;
@@ -117,7 +128,9 @@ public class MergingGlueBlockEntity extends SmartBlockEntity implements BlockEnt
             this.level.destroyBlock(this.getBlockPos(), true);
         }
 
-        if (this.partnerPosition != null && this.level.getBlockState(this.partnerPosition).is(SimBlocks.MERGING_GLUE)) {
+        final MergingGlueBlockEntity partner = this.getPartnerGlue();
+        if (partner != null && this.worldPosition.equals(partner.partnerPosition)
+                && this.level.getBlockState(this.partnerPosition).is(SimBlocks.MERGING_GLUE)) {
             this.level.destroyBlock(this.partnerPosition, true);
         }
     }
@@ -248,8 +261,8 @@ public class MergingGlueBlockEntity extends SmartBlockEntity implements BlockEnt
         this.startPartnerPosition.set(partnerCenter);
         this.endPartnerPosition.set(center);
 
-        final Quaterniond startOrientation = otherSubLevel.logicalPose().orientation();
-        subLevel.logicalPose().orientation().conjugate(new Quaterniond()).mul(startOrientation, startOrientation);
+        final Quaterniond startOrientation = subLevel.logicalPose().orientation().conjugate(new Quaterniond())
+                .mul(otherSubLevel.logicalPose().orientation());
 
         this.startPartnerOrientation.set(startOrientation);
         this.endPartnerOrientation.set(new Quaterniond());

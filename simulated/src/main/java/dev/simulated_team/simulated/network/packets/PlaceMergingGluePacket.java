@@ -63,7 +63,9 @@ public record PlaceMergingGluePacket(BlockPos parentPos, BlockPos childPos, Dire
 
         final SubLevel parentSubLevel = Sable.HELPER.getContaining(level, parentRelative);
         final SubLevel childSubLevel = Sable.HELPER.getContaining(level, childRelative);
-        if (parentSubLevel == null || childSubLevel == null) {
+        if (parentSubLevel == null || childSubLevel == null || parentSubLevel == childSubLevel
+                || !level.getBlockState(parentRelative).canBeReplaced()
+                || !level.getBlockState(childRelative).canBeReplaced()) {
             return;
 
         }
