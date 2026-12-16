@@ -120,8 +120,31 @@ public final class SableCreateBlockEntityRenderer {
                 return;
             }
 
+            // Create's link renderer dereferences its link state unconditionally;
+            // sublevel replay can extract a state whose link was never populated.
+            if (renderer instanceof com.zurrtum.create.client.foundation.blockEntity.renderer.LinkBlockEntityRenderer
+                    && hasNullLinkField(renderState)) {
+                return;
+            }
+
             renderer.submit(renderState, poseStack, collector, cameraState);
         });
+    }
+
+    private static boolean hasNullLinkField(final Object renderState) {
+        Class<?> cls = renderState.getClass();
+        while (cls != null) {
+            try {
+                final java.lang.reflect.Field field = cls.getDeclaredField("link");
+                field.setAccessible(true);
+                return field.get(renderState) == null;
+            } catch (final NoSuchFieldException e) {
+                cls = cls.getSuperclass();
+            } catch (final ReflectiveOperationException e) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static CameraRenderState createCameraState(
