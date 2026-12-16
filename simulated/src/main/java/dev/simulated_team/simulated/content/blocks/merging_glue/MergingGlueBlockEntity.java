@@ -124,13 +124,19 @@ public class MergingGlueBlockEntity extends SmartBlockEntity implements BlockEnt
     }
 
     private void breakGlue() {
-        if (this.level.getBlockState(this.getBlockPos()).is(SimBlocks.MERGING_GLUE)) {
+        if (this.level == null || this.level.isClientSide()) {
+            return;
+        }
+
+        // Match the registered block, not the Registrate holder wrapper. A
+        // surviving glue plate would be transferred onto the other plot's support.
+        if (this.level.getBlockState(this.getBlockPos()).is(SimBlocks.MERGING_GLUE.get())) {
             this.level.destroyBlock(this.getBlockPos(), true);
         }
 
         final MergingGlueBlockEntity partner = this.getPartnerGlue();
         if (partner != null && this.worldPosition.equals(partner.partnerPosition)
-                && this.level.getBlockState(this.partnerPosition).is(SimBlocks.MERGING_GLUE)) {
+                && this.level.getBlockState(this.partnerPosition).is(SimBlocks.MERGING_GLUE.get())) {
             this.level.destroyBlock(this.partnerPosition, true);
         }
     }

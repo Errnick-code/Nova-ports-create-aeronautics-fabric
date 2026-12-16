@@ -170,9 +170,7 @@ public class SpringRenderer extends SmartBlockEntityRenderer<SpringBlockEntity> 
 
             totalSpringLength += point.point.distance(nextPoint.point);
 
-            matrix.rotateLocal(
-                    SimMathUtils.getQuaternionfFromVectorRotation(point.normal, nextPoint.normal)
-            );
+            transportFrame(matrix, point.normal, nextPoint.normal);
         }
 
         // we derive the twist we need to land at an increment of 90deg final twist
@@ -214,9 +212,7 @@ public class SpringRenderer extends SmartBlockEntityRenderer<SpringBlockEntity> 
 
             final Vector3dc upDir = matrix.getColumn(0, new Vector3d());
 
-            matrix.rotateLocal(
-                    SimMathUtils.getQuaternionfFromVectorRotation(point.normal, nextPoint.normal)
-            );
+            transportFrame(matrix, point.normal, nextPoint.normal);
             matrix.rotateY(-twist / (totalPoints - 1));
 
             final Vector3dc nextUpDir = matrix.getColumn(0, new Vector3d());
@@ -271,6 +267,21 @@ public class SpringRenderer extends SmartBlockEntityRenderer<SpringBlockEntity> 
         }
 
         ps.popPose();
+    }
+
+    private static void transportFrame(final Matrix3d frame, final Vector3dc before, final Vector3dc after) {
+        // The usual shortest-arc quaternion has both a zero cross product and a zero
+        // scalar part at 180 degrees. Near that limit, roundoff picks an unstable axis.
+        if (before.dot(after) < -0.999999) {
+            // At a cusp, preserve the current up direction as the deterministic turn axis.
+            final Vector3d axis = frame.getColumn(0, new Vector3d());
+            axis.fma(-axis.dot(before), before).normalize();
+            frame.rotateLocal(new Quaternionf((float) axis.x(), (float) axis.y(), (float) axis.z(), 0.0f));
+            frame.rotateLocal(SimMathUtils.getQuaternionfFromVectorRotation(before.negate(new Vector3d()), after));
+            return;
+        }
+
+        frame.rotateLocal(SimMathUtils.getQuaternionfFromVectorRotation(before, after));
     }
 
     private Vec3 getUpDirection(final SpringBlockEntity be, final Vector3dc directionToSpring) {
