@@ -9,6 +9,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.simulated_team.simulated.Simulated;
+import dev.simulated_team.simulated.client.SubLevelAABBOutline;
 import dev.simulated_team.simulated.data.SimLang;
 import dev.simulated_team.simulated.index.SimEntityTypes;
 import dev.simulated_team.simulated.index.SimItems;
@@ -23,7 +24,6 @@ import dev.simulated_team.simulated.util.SimDistUtil;
 import dev.simulated_team.simulated.util.click_interactions.InteractCallback;
 import foundry.veil.api.network.VeilPacketManager;
 import com.zurrtum.create.catnip.data.Pair;
-import com.zurrtum.create.client.catnip.outliner.Outliner;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -198,7 +198,7 @@ public class HoneyGlueClientHandler implements InteractCallback {
 
     private void renderSelection(final BlockHitResult bhr, final int color) {
         if ((altDown() || bhr.getType() != HitResult.Type.MISS) && !Minecraft.getInstance().hasShiftDown() && this.currentState == State.UNBOUND) {
-            Outliner.getInstance().showAABB("HoneyGlue", new AABB(bhr.getBlockPos()))
+            SubLevelAABBOutline.show("HoneyGlue", new AABB(bhr.getBlockPos()))
                     .colored(color)
                     .withFaceTexture(SimSpecialTextures.HONEY_GLUE)
                     .disableLineNormals()
@@ -208,7 +208,7 @@ public class HoneyGlueClientHandler implements InteractCallback {
                 return;
             }
 
-            Outliner.getInstance().showAABB("HoneyGlue", AABB.encapsulatingFullBlocks(bhr.getBlockPos(), this.selectedPos))
+            SubLevelAABBOutline.show("HoneyGlue", AABB.encapsulatingFullBlocks(bhr.getBlockPos(), this.selectedPos))
                     .colored(color)
                     .withFaceTexture(SimSpecialTextures.HONEY_GLUE)
                     .disableLineNormals()
@@ -269,14 +269,14 @@ public class HoneyGlueClientHandler implements InteractCallback {
                     continue;
                 }
 
-                Outliner.getInstance().showAABB("HoneyGluePassive" + entity, entity.getBoundingBox())
+                SubLevelAABBOutline.show("HoneyGluePassive" + entity, entity.getBoundingBox())
                         .colored(SimColors.PERCHANCE_ORANGE)
                         .disableLineNormals()
                         .lineWidth(1 / 64f);
             }
 
             if (this.hoveredGlue != null) {
-                Outliner.getInstance().chaseAABB("HoneyGlueActive" + this.hoveredGlue.getId(), this.hoveredGlue.getBoundingBox())
+                SubLevelAABBOutline.chase("HoneyGlueActive" + this.hoveredGlue.getId(), this.hoveredGlue.getBoundingBox())
                         .colored(SimColors.ACTIVE_YELLOW)
                         .withFaceTexture(SimSpecialTextures.HONEY_GLUE)
                         .highlightFace(this.hoveredFace)

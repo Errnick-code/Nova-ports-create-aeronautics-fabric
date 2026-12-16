@@ -382,7 +382,11 @@ public class SimulatedClient {
                 .apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.SIMPLE_BE.get()).factory(AnalogTransmissionVisual::new).apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.TORSION_SPRING.get()).factory(TorsionSpringVisual::new).apply();
-        SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.GIMBAL_SENSOR.get()).factory(GimbalSensorVisual::new).apply();
+        SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.GIMBAL_SENSOR.get())
+                .factory((context, be, partialTick) -> GimbalSensorRenderer.isOnClientSubLevel(be)
+                        ? null : new GimbalSensorVisual(context, be, partialTick))
+                .skipVanillaRender(be -> !GimbalSensorRenderer.isOnClientSubLevel(be))
+                .apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.SWIVEL_BEARING.get()).factory(SwivelBearingVisual::new).apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.STEERING_WHEEL.get()).factory(SteeringWheelVisual::new).apply();
         SimpleBlockEntityVisualizer.builder(SimBlockEntityTypes.THROTTLE_LEVER.get()).factory(ThrottleLeverVisual::new).apply();

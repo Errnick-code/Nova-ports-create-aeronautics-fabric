@@ -2,6 +2,8 @@ package dev.simulated_team.simulated.content.blocks.gimbal_sensor;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.platform.SableLoaderPlatform;
 import dev.simulated_team.simulated.compat.create.FilteringRenderer;
 import dev.simulated_team.simulated.compat.create.SafeBlockEntityRenderer;
 import com.zurrtum.create.client.flywheel.api.visualization.VisualizationManager;
@@ -11,6 +13,7 @@ import dev.simulated_team.simulated.util.SimColors;
 import dev.simulated_team.simulated.util.SimDirectionUtil;
 import com.zurrtum.create.client.catnip.render.CachedBuffers;
 import com.zurrtum.create.client.catnip.render.SuperByteBuffer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -19,17 +22,30 @@ import net.minecraft.core.Direction;
 import org.joml.Quaternionf;
 
 public class GimbalSensorRenderer extends SafeBlockEntityRenderer<GimbalSensorBlockEntity> {
+    private static final boolean SODIUM_IMMEDIATE_PASS = SableLoaderPlatform.INSTANCE.isModLoaded("sodium");
     public GimbalSensorRenderer(final BlockEntityRendererProvider.Context context) {
 
         super(context);
 
     }
 
+    public static boolean isOnClientSubLevel(final GimbalSensorBlockEntity be) {
+        return be.hasLevel() && be.getLevel() == Minecraft.getInstance().level
+                && Sable.HELPER.getContainingClient(be) != null;
+    }
+
+    @Override
+    protected boolean shouldSkipLegacyRender(final GimbalSensorBlockEntity be) {
+        // Sodium already submits this sensor's moving parts in the immediate pass.
+        return SODIUM_IMMEDIATE_PASS && isOnClientSubLevel(be);
+    }
+
     @Override
     protected void renderSafe(final GimbalSensorBlockEntity be, final float partialTicks, final PoseStack ms, final MultiBufferSource buffer, final int light, final int overlay) {
         FilteringRenderer.renderOnBlockEntity(be, partialTicks, ms, buffer, light, overlay);
 
-        if (VisualizationManager.supportsVisualization(be.getLevel())) {
+        // The parent-world Flywheel visual does not carry the Sable plot pose.
+        if (!isRenderingInSubLevel() && VisualizationManager.supportsVisualization(be.getLevel())) {
             return;
         }
 
