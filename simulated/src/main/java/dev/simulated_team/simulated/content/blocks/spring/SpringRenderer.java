@@ -43,7 +43,10 @@ public class SpringRenderer extends SmartBlockEntityRenderer<SpringBlockEntity> 
     private final Vector3d startLeft = new Vector3d();
     private final Vector3d endLeft = new Vector3d();
     private final Vector3d normalizedNormal = new Vector3d();
-    private final Vector3d vertex = new Vector3d();
+    private final Vector3d faceA = new Vector3d();
+    private final Vector3d faceB = new Vector3d();
+    private final Vector3d faceC = new Vector3d();
+    private final Vector3d faceD = new Vector3d();
 
     public SpringRenderer(final BlockEntityRendererProvider.Context context) {
         super(context);
@@ -370,25 +373,51 @@ public class SpringRenderer extends SmartBlockEntityRenderer<SpringBlockEntity> 
 
         final float uvScale = 16.0f / textureWidth;
         final float uvXOffset = second ? width / textureWidth : 0.0f;
-        this.vert(ms, a, startPos.add(this.startLeft, this.vertex).sub(this.startUp), color, 0.0f + uvXOffset, uvStart * uvScale, startDown, light);
-        this.vert(ms, a, endPos.add(this.endLeft, this.vertex).sub(this.endUp), color, 0.0f + uvXOffset, uvEnd * uvScale, endDown, light);
-        this.vert(ms, a, endPos.sub(this.endLeft, this.vertex).sub(this.endUp), color, texW + uvXOffset, uvEnd * uvScale, endDown, light);
-        this.vert(ms, a, startPos.sub(this.startLeft, this.vertex).sub(this.startUp), color, texW + uvXOffset, uvStart * uvScale, startDown, light);
+        final float u0 = uvXOffset;
+        final float u1 = texW + uvXOffset;
+        final float v0 = uvStart * uvScale;
+        final float v1 = uvEnd * uvScale;
 
-        this.vert(ms, a, startPos.sub(this.startLeft, this.vertex).add(this.startUp), color, 0.0f + uvXOffset, uvStart * uvScale, this.startUp, light);
-        this.vert(ms, a, endPos.sub(this.endLeft, this.vertex).add(this.endUp), color, 0.0f + uvXOffset, uvEnd * uvScale, this.endUp, light);
-        this.vert(ms, a, endPos.add(this.endLeft, this.vertex).add(this.endUp), color, texW + uvXOffset, uvEnd * uvScale, this.endUp, light);
-        this.vert(ms, a, startPos.add(this.startLeft, this.vertex).add(this.startUp), color, texW + uvXOffset, uvStart * uvScale, this.startUp, light);
+        startPos.add(this.startLeft, this.faceA).sub(this.startUp);
+        endPos.add(this.endLeft, this.faceB).sub(this.endUp);
+        endPos.sub(this.endLeft, this.faceC).sub(this.endUp);
+        startPos.sub(this.startLeft, this.faceD).sub(this.startUp);
+        this.renderFace(ms, a, color, u0, u1, v0, v1, startDown, endDown, light, second);
 
-        this.vert(ms, a, startPos.sub(this.startLeft, this.vertex).sub(this.startUp), color, 0.0f + uvXOffset, uvStart * uvScale, startRight, light);
-        this.vert(ms, a, endPos.sub(this.endLeft, this.vertex).sub(this.endUp), color, 0.0f + uvXOffset, uvEnd * uvScale, endRight, light);
-        this.vert(ms, a, endPos.sub(this.endLeft, this.vertex).add(this.endUp), color, texW + uvXOffset, uvEnd * uvScale, endRight, light);
-        this.vert(ms, a, startPos.sub(this.startLeft, this.vertex).add(this.startUp), color, texW + uvXOffset, uvStart * uvScale, startRight, light);
+        startPos.sub(this.startLeft, this.faceA).add(this.startUp);
+        endPos.sub(this.endLeft, this.faceB).add(this.endUp);
+        endPos.add(this.endLeft, this.faceC).add(this.endUp);
+        startPos.add(this.startLeft, this.faceD).add(this.startUp);
+        this.renderFace(ms, a, color, u0, u1, v0, v1, this.startUp, this.endUp, light, second);
 
-        this.vert(ms, a, startPos.add(this.startLeft, this.vertex).add(this.startUp), color, 0.0f + uvXOffset, uvStart * uvScale, this.startLeft, light);
-        this.vert(ms, a, endPos.add(this.endLeft, this.vertex).add(this.endUp), color, 0.0f + uvXOffset, uvEnd * uvScale, this.endLeft, light);
-        this.vert(ms, a, endPos.add(this.endLeft, this.vertex).sub(this.endUp), color, texW + uvXOffset, uvEnd * uvScale, this.endLeft, light);
-        this.vert(ms, a, startPos.add(this.startLeft, this.vertex).sub(this.startUp), color, texW + uvXOffset, uvStart * uvScale, this.startLeft, light);
+        startPos.sub(this.startLeft, this.faceA).sub(this.startUp);
+        endPos.sub(this.endLeft, this.faceB).sub(this.endUp);
+        endPos.sub(this.endLeft, this.faceC).add(this.endUp);
+        startPos.sub(this.startLeft, this.faceD).add(this.startUp);
+        this.renderFace(ms, a, color, u0, u1, v0, v1, startRight, endRight, light, second);
+
+        startPos.add(this.startLeft, this.faceA).add(this.startUp);
+        endPos.add(this.endLeft, this.faceB).add(this.endUp);
+        endPos.add(this.endLeft, this.faceC).sub(this.endUp);
+        startPos.add(this.startLeft, this.faceD).sub(this.startUp);
+        this.renderFace(ms, a, color, u0, u1, v0, v1, this.startLeft, this.endLeft, light, second);
+    }
+
+    private void renderFace(final PoseStack pose, final VertexConsumer buffer, final int color,
+                            final float u0, final float u1, final float v0, final float v1,
+                            final Vector3dc startNormal, final Vector3dc endNormal,
+                            final int light, final boolean inside) {
+        // The inner face has the opposite winding. Start it one vertex earlier
+        // so the quad indices split both faces along the same diagonal even when twisted.
+        if (inside) {
+            this.vert(pose, buffer, this.faceD, color, u1, v0, startNormal, light);
+        }
+        this.vert(pose, buffer, this.faceA, color, u0, v0, startNormal, light);
+        this.vert(pose, buffer, this.faceB, color, u0, v1, endNormal, light);
+        this.vert(pose, buffer, this.faceC, color, u1, v1, endNormal, light);
+        if (!inside) {
+            this.vert(pose, buffer, this.faceD, color, u1, v0, startNormal, light);
+        }
     }
 
     private void vert(final PoseStack ms, final VertexConsumer a, final Vector3dc pos, final int color, final float u1, final float v1, final Vector3dc normal, final int light) {

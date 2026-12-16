@@ -284,10 +284,8 @@ public final class SimRenderTypes {
     }
 
     public static RenderType spring(final Identifier texture) {
-        // Use a vanilla pipeline so Iris can map the render type into shader packs.
-        // The old Veil spring shader is not available in the 1.21.10 Fabric port.
-        // SpringRenderer emits a second, inward-facing copy of the mesh itself;
-        // disabling culling would draw both copies on top of each other and z-fight.
-        return net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture);
+        // SpringRenderer emits outward and inward faces explicitly. In 26.1.2
+        // entityCutout renders both windings, so it makes the two skins z-fight.
+        return net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(texture);
     }
 }
