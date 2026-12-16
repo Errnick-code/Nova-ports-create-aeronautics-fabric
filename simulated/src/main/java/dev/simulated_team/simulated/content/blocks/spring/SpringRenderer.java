@@ -7,6 +7,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.math.OrientedBoundingBox3d;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.platform.SableLoaderPlatform;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.simulated_team.simulated.Simulated;
@@ -30,6 +31,8 @@ import java.lang.Math;
 import java.util.List;
 
 public class SpringRenderer extends SmartBlockEntityRenderer<SpringBlockEntity> {
+    private static final boolean SODIUM_IMMEDIATE_PASS = SableLoaderPlatform.INSTANCE.isModLoaded("sodium");
+
     private final Vector3d controlPointA = new Vector3d();
     private final Vector3d controlPointB = new Vector3d();
     private final Vector3d segmentALerp = new Vector3d();
@@ -46,10 +49,16 @@ public class SpringRenderer extends SmartBlockEntityRenderer<SpringBlockEntity> 
         super(context);
     }
 
-    /**
-     * Renders the dynamic coil from Sable's Sodium moving-block fallback.
-     * The normal block-entity submission queue is bypassed for those blocks.
-     */
+    @Override
+    protected boolean shouldSkipLegacyRender(final SpringBlockEntity be) {
+        // Sable's Sodium pass already submits the coil with its moving pose and vertex light.
+        // Queuing the same mesh again causes the two lit surfaces to compete for depth.
+        return SODIUM_IMMEDIATE_PASS && be.hasLevel()
+                && be.getLevel() == Minecraft.getInstance().level
+                && Sable.HELPER.getContainingClient(be) != null;
+    }
+
+    /** Renders the dynamic coil in Sable's Sodium moving-block pass. */
     public static void renderInSubLevel(final SpringBlockEntity be, final float partialTicks, final PoseStack ps,
                                         final MultiBufferSource bufferSource, final int light, final int overlay) {
         final Object registeredRenderer = Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(be);

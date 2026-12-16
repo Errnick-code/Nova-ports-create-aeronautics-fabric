@@ -1,3 +1,6 @@
+Fabric 26.1.2 Sodium plot rendering
+- Skip hidden plot geometry and bounded block entities before meshing and drawing. Rebuild dirty plots when visible again. Leave Iris passes and long-range block entity effects on the conservative path.
+
 Fabric 26.1.2 propeller bearing rendering fix
 - Render attached sails on ordinary and gyroscopic propeller bearings in the fixed world when Flywheel is active. Keep the existing moving-platform renderer and avoid drawing the same contraption twice.
 
