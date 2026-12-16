@@ -16,6 +16,7 @@ import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import dev.ryanhcode.sable.sublevel.render.SubLevelImmediateMesh;
 import dev.ryanhcode.sable.sublevel.render.SubLevelRenderData;
+import dev.ryanhcode.sable.sublevel.render.SubLevelRenderVisibility;
 import dev.ryanhcode.sable.sublevel.render.SubLevelLightVertexConsumerProvider;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
@@ -75,6 +76,12 @@ public abstract class SodiumWorldRendererMixin {
     @Unique
     private final Map<ClientSubLevel, SubLevelImmediateMesh> sable$meshes = new IdentityHashMap<>();
 
+    @Unique
+    private final ReferenceOpenHashSet<ClientSubLevel> sable$dirtyMeshes = new ReferenceOpenHashSet<>();
+
+    @Unique
+    private final SubLevelRenderVisibility sable$visibility = new SubLevelRenderVisibility();
+
     // Sodium cancels LevelRenderer#extractVisibleBlockEntities at HEAD, which
     // bypasses Sable's vanilla RETURN hook. Append transformed plot block
     // entities after Sodium has extracted the ordinary world block entities.
@@ -88,7 +95,7 @@ public abstract class SodiumWorldRendererMixin {
     ) {
         final LevelRenderer levelRenderer = Minecraft.getInstance().levelRenderer;
         ((SubLevelBlockEntityRenderExtension) levelRenderer)
-                .sable$extractSubLevelBlockEntities(camera, partialTick, levelRenderState);
+                .sable$extractSubLevelBlockEntities(camera, partialTick, levelRenderState, this.sable$visibility);
     }
 
     // PORT-NOTE(mc26.1): Sodium 0.9 passes a Matrix4f here instead of ChunkRenderMatrices.
@@ -111,9 +118,17 @@ public abstract class SodiumWorldRendererMixin {
             return;
         }
 
-        final PrioritizeChunkUpdates chunkUpdates = Minecraft.getInstance().options.prioritizeChunkUpdates().get();
-        final RenderRegionCache renderRegionCache = new RenderRegionCache();
+        final Minecraft minecraft = Minecraft.getInstance();
+        final PrioritizeChunkUpdates chunkUpdates = minecraft.options.prioritizeChunkUpdates().get();
+        final float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        RenderRegionCache renderRegionCache = null;
         for (final ClientSubLevel subLevel : container.getAllSubLevels()) {
+            if (this.sable$visibility.isOutside(subLevel, camera, partialTick)) {
+                continue; // Leave the section queue dirty until the plot can be seen.
+            }
+            if (renderRegionCache == null) {
+                renderRegionCache = new RenderRegionCache();
+            }
             subLevel.getRenderData().compileSections(chunkUpdates, renderRegionCache, camera);
         }
     }
@@ -142,8 +157,9 @@ public abstract class SodiumWorldRendererMixin {
 
         final ClientSubLevel subLevel = (ClientSubLevel) plot.getSubLevel();
         subLevel.getRenderData().setDirty(sectionX, sectionY, sectionZ, playerChanged);
-        // Blocks or plot light changed; re-tesselate the immediate mesh on the next draw.
-        this.sable$meshes.remove(subLevel);
+        // Keep the mesh until a visible draw replaces it. This records changes
+        // made while offscreen without causing a rebuild just because of a turn.
+        this.sable$dirtyMeshes.add(subLevel);
         ci.cancel();
     }
 
@@ -183,9 +199,17 @@ public abstract class SodiumWorldRendererMixin {
         minecraft.gameRenderer.getLighting().setupFor(Lighting.Entry.LEVEL);
 
         final boolean ambientOcclusion = minecraft.options.ambientOcclusion().get();
+        final Camera camera = minecraft.gameRenderer.getMainCamera();
+        // Only use the main-camera frustum when the draw actually uses that camera.
+        final boolean mainCameraPass = camera.position().distanceToSqr(cameraX, cameraY, cameraZ) < 1.0e-8;
         final ReferenceOpenHashSet<ClientSubLevel> liveSubLevels = new ReferenceOpenHashSet<>();
         for (final ClientSubLevel subLevel : container.getAllSubLevels()) {
             liveSubLevels.add(subLevel);
+            final boolean outside = mainCameraPass && this.sable$visibility.isOutside(subLevel, camera, partialTick);
+            if (outside && !SubLevelRenderVisibility.needsOffscreenBlockEntities(subLevel)) {
+                continue;
+            }
+
             final SubLevelLightVertexConsumerProvider blockBuffers = new SubLevelLightVertexConsumerProvider(
                     this.level,
                     subLevel,
@@ -200,18 +224,22 @@ public abstract class SodiumWorldRendererMixin {
             final Matrix4f transformation = renderData.getTransformation(cameraX, cameraY, cameraZ);
             final BoundingBox3ic bounds = subLevel.getPlot().getBoundingBox();
 
-            SubLevelImmediateMesh mesh = this.sable$meshes.get(subLevel);
-            if (mesh == null || !mesh.matches(bounds, ambientOcclusion, cutoutLeaves, blockModels)) {
-                mesh = this.sable$buildMesh(bounds, blockRenderer, blockModels, ambientOcclusion, cutoutLeaves);
-                this.sable$meshes.put(subLevel, mesh);
+            if (!outside) {
+                SubLevelImmediateMesh mesh = this.sable$meshes.get(subLevel);
+                if (mesh == null || this.sable$dirtyMeshes.contains(subLevel)
+                        || !mesh.matches(bounds, ambientOcclusion, cutoutLeaves, blockModels)) {
+                    mesh = this.sable$buildMesh(bounds, blockRenderer, blockModels, ambientOcclusion, cutoutLeaves);
+                    this.sable$meshes.put(subLevel, mesh);
+                    this.sable$dirtyMeshes.remove(subLevel);
+                }
+                mesh.replay(transformation, rotationPoint, blockBuffers);
             }
-            mesh.replay(transformation, rotationPoint, blockBuffers);
 
             final PoseStack poseStack = new PoseStack();
             poseStack.mulPose(transformation);
             for (final PlotChunkHolder holder : subLevel.getPlot().getLoadedChunks()) {
                 for (final BlockEntity blockEntity : holder.getChunk().getBlockEntities().values()) {
-                    if (blockEntity.isRemoved()) {
+                    if (blockEntity.isRemoved() || outside && SubLevelRenderVisibility.canSkipBlockEntity(blockEntity)) {
                         continue;
                     }
 
@@ -239,6 +267,7 @@ public abstract class SodiumWorldRendererMixin {
             }
         }
         this.sable$meshes.keySet().retainAll(liveSubLevels);
+        this.sable$dirtyMeshes.retainAll(liveSubLevels);
 
         bufferSource.endBatch();
     }

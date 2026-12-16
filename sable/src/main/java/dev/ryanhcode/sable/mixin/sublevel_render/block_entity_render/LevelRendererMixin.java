@@ -11,6 +11,7 @@ import dev.ryanhcode.sable.mixinterface.sublevel_render.SubLevelBlockEntityRende
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import dev.ryanhcode.sable.sublevel.render.SubLevelRenderData;
+import dev.ryanhcode.sable.sublevel.render.SubLevelRenderVisibility;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -69,14 +70,15 @@ public class LevelRendererMixin implements SubLevelBlockEntityRenderExtension {
             final LevelRenderState levelRenderState,
             final CallbackInfo ci
     ) {
-        this.sable$extractSubLevelBlockEntities(camera, partialTick, levelRenderState);
+        this.sable$extractSubLevelBlockEntities(camera, partialTick, levelRenderState, null);
     }
 
     @Override
     public void sable$extractSubLevelBlockEntities(
             final Camera camera,
             final float partialTick,
-            final LevelRenderState levelRenderState
+            final LevelRenderState levelRenderState,
+            final @Nullable SubLevelRenderVisibility visibility
     ) {
         this.sable$blockEntityTransforms.clear();
         levelRenderState.blockEntityRenderStates.removeIf(state -> Sable.HELPER.getContainingClient(state.blockPos) != null);
@@ -95,6 +97,11 @@ public class LevelRendererMixin implements SubLevelBlockEntityRenderExtension {
 
         try (final EntityCullingCompat.Scope ignored = EntityCullingCompat.suspendBlockEntityCulling()) {
             for (final ClientSubLevel subLevel : container.getAllSubLevels()) {
+                final boolean outside = visibility != null && visibility.isOutside(subLevel, camera, partialTick);
+                if (outside && !SubLevelRenderVisibility.needsOffscreenBlockEntities(subLevel)) {
+                    continue;
+                }
+
                 final SubLevelRenderData renderData = subLevel.getRenderData();
                 if (renderData == null) {
                     continue;
@@ -113,7 +120,7 @@ public class LevelRendererMixin implements SubLevelBlockEntityRenderExtension {
                 try {
                     for (final PlotChunkHolder holder : subLevel.getPlot().getLoadedChunks()) {
                         for (final BlockEntity blockEntity : holder.getChunk().getBlockEntities().values()) {
-                            if (blockEntity.isRemoved()) {
+                            if (blockEntity.isRemoved() || outside && SubLevelRenderVisibility.canSkipBlockEntity(blockEntity)) {
                                 continue;
                             }
 
