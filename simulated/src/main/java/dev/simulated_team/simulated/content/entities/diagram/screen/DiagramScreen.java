@@ -24,6 +24,7 @@ import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import dev.simulated_team.simulated.content.entities.diagram.render.DiagramFramebuffers;
 import dev.simulated_team.simulated.content.entities.diagram.render.DiagramOutlinePass;
@@ -38,7 +39,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
-import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -738,12 +738,11 @@ public class DiagramScreen extends AbstractSimiScreen {
     }
 
     public static void renderFBO(final GuiGraphicsExtractor graphics, final DiagramFramebuffers targets, final int width, final int height) {
-        final Matrix3x2fStack pose = graphics.pose();
-        pose.pushMatrix();
-        pose.translate(0, height);
-        pose.scale(1, -1);
-        graphics.fill(RenderPipelines.GUI_TEXTURED, TextureSetup.singleTexture(targets.output().getColorTextureView(), com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(com.mojang.blaze3d.textures.FilterMode.NEAREST)), 0, 0, width, height);
-        pose.popMatrix();
+        // A GUI fill has no texture coordinates. Blit the framebuffer and flip
+        // its bottom-up texture vertically without changing the caller's pose.
+        graphics.blit(targets.output().getColorTextureView(),
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST),
+                0, 0, width, height, 0.0F, 1.0F, 1.0F, 0.0F);
     }
 
     public void renderArrows(final GuiGraphicsExtractor graphics,
