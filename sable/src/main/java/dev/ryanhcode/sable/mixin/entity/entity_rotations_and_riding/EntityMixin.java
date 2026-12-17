@@ -16,6 +16,7 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
@@ -111,6 +112,36 @@ public abstract class EntityMixin {
 
         final Vec3 pos = EntityRidingSubLevelVehicleHelper.kickRidingEntity((Entity) (Object) this, vehicleSubLevel);
         this.setPos(pos);
+    }
+
+
+    @WrapOperation(method = "positionRider(Lnet/minecraft/world/entity/Entity;)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V"))
+    private void sable$projectPlayerBeforePositionRider(final Entity ridden, final Entity passenger,
+                                                       final Entity.MoveFunction move, final Operation<Void> original) {
+        if (!(passenger instanceof Player) || !EntitySubLevelUtil.shouldKick(passenger)) {
+            original.call(ridden, passenger, move);
+            return;
+        }
+
+        final SubLevel vehicleSubLevel = Sable.HELPER.getContaining(ridden);
+        if (vehicleSubLevel == null) {
+            original.call(ridden, passenger, move);
+            return;
+        }
+
+        // Setting the raw plot position first invokes Minecraft's position listeners even
+        // if the fallback at the tail returns the passenger to the world in the same tick.
+        original.call(ridden, passenger, (Entity.MoveFunction) (Entity moved, double x, double y, double z) -> {
+            final Vec3 target = new Vec3(x, y, z);
+            if (moved != passenger || !vehicleSubLevel.getPlot().contains(target)) {
+                move.accept(moved, x, y, z);
+                return;
+            }
+
+            final Vec3 world = EntityRidingSubLevelVehicleHelper.kickRidingEntity(passenger, target, vehicleSubLevel);
+            move.accept(moved, world.x, world.y, world.z);
+        });
     }
 
     @Inject(method = "positionRider(Lnet/minecraft/world/entity/Entity;)V", at = @At("TAIL"))
