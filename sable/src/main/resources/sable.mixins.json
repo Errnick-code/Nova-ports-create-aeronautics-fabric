@@ -56,6 +56,7 @@
         "sublevel_render.impl.vanilla.LevelRendererMixin",
         "sublevel_render.impl.vanilla.ViewAreaMixin",
         "sublevel_render.impl.sodium.SodiumWorldRendererMixin",
+        "sublevel_render.ModelBlockRendererCogwheelMixin",
         "sublevel_sounds.AbstractSoundInstanceMixin",
         "sublevel_sounds.ChannelAccessor",
         "sublevel_sounds.ClientLevelMixin",

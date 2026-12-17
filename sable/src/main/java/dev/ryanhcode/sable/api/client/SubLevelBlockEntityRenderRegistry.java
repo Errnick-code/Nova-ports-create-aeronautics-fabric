@@ -24,6 +24,10 @@ public final class SubLevelBlockEntityRenderRegistry {
         RENDERERS.put(type, renderer);
     }
 
+    public static boolean hasRenderer(final BlockEntityType<?> type) {
+        return RENDERERS.containsKey(type);
+    }
+
     @SuppressWarnings("unchecked")
     public static <T extends BlockEntity> void render(
             final T blockEntity,

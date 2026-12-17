@@ -40,6 +40,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -298,6 +299,12 @@ public abstract class SodiumWorldRendererMixin {
             if (blockState.isAir() || blockState.getRenderShape() != RenderShape.MODEL) {
                 continue;
             }
+            if (sable$isPlainCogwheel(blockState)) {
+                final BlockEntity cogBe = this.level.getBlockEntity(blockPos);
+                if (cogBe != null && SubLevelBlockEntityRenderRegistry.hasRenderer(cogBe.getType())) {
+                    continue;
+                }
+            }
 
             poseStack.pushPose();
             poseStack.translate(
@@ -323,6 +330,13 @@ public abstract class SodiumWorldRendererMixin {
             poseStack.popPose();
         }
         return mesh;
+    }
+
+    @Unique
+    private static boolean sable$isPlainCogwheel(final BlockState state) {
+        final var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        return id != null && id.getNamespace().equals("create")
+            && (id.getPath().equals("cogwheel") || id.getPath().equals("large_cogwheel"));
     }
 
     private static void putBakedQuad(
