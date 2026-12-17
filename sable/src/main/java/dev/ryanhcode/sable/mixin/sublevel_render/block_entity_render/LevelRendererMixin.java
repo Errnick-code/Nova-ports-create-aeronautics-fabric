@@ -3,6 +3,7 @@ package dev.ryanhcode.sable.mixin.sublevel_render.block_entity_render;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.sublevel.render.SubLevelCogwheelRenderPolicy;
 import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.compatibility.entityculling.EntityCullingCompat;
@@ -39,7 +40,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.Map;
 import java.util.SortedSet;
 
@@ -62,6 +65,13 @@ public class LevelRendererMixin implements SubLevelBlockEntityRenderExtension {
     private final Map<BlockEntityRenderState, SableBlockEntityTransform> sable$blockEntityTransforms = new IdentityHashMap<>();
     @Unique
     private Quaternionf sable$cameraOrientation;
+    @Unique
+    private @Nullable Set<BlockEntity> sable$queuedCogwheels;
+
+    @Override
+    public boolean sable$hasQueuedCogwheel(final BlockEntity blockEntity) {
+        return this.sable$queuedCogwheels != null && this.sable$queuedCogwheels.contains(blockEntity);
+    }
 
     @Inject(method = "extractVisibleBlockEntities", at = @At("RETURN"))
     private void sable$extractBlockEntities(
@@ -81,6 +91,11 @@ public class LevelRendererMixin implements SubLevelBlockEntityRenderExtension {
             final @Nullable SubLevelRenderVisibility visibility
     ) {
         this.sable$blockEntityTransforms.clear();
+        if (this.sable$queuedCogwheels != null) {
+            this.sable$queuedCogwheels.clear();
+        } else if (visibility != null) {
+            this.sable$queuedCogwheels = Collections.newSetFromMap(new IdentityHashMap<>());
+        }
         levelRenderState.blockEntityRenderStates.removeIf(state -> Sable.HELPER.getContainingClient(state.blockPos) != null);
 
         if (this.level == null) {
@@ -139,6 +154,10 @@ public class LevelRendererMixin implements SubLevelBlockEntityRenderExtension {
                                     BlockPos.containing(physicalCenter.x, physicalCenter.y, physicalCenter.z)
                             );
                             levelRenderState.blockEntityRenderStates.add(renderState);
+                            if (visibility != null && this.sable$queuedCogwheels != null
+                                    && SubLevelCogwheelRenderPolicy.isPlainCogwheel(blockEntity.getBlockState())) {
+                                this.sable$queuedCogwheels.add(blockEntity);
+                            }
                             this.sable$blockEntityTransforms.put(renderState, new SableBlockEntityTransform(transformation, rotationPoint, new Quaternionf(subLevel.renderPose(partialTick).orientation())));
                         }
                     }

@@ -63,7 +63,7 @@ public class WheelMountRenderer extends KineticBlockEntityRenderer<WheelMountBlo
         final double springWheelPivotOffsetHor = 12.0 / 16.0;
         final double springWheelPivotOffsetVer = -2.0 / 16.0;
 
-        final double horizontalWheelPosition = 22.0 / 16.0;
+        final double horizontalWheelPosition = WheelMountBlockEntity.WHEEL_AXLE_OFFSET;
         final double verticalWheelPosition = -be.getLerpedExtension(partialTicks);
 
         final double teleMountHor = 0.0 / 16.0;
