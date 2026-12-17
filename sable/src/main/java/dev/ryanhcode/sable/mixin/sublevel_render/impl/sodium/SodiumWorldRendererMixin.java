@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ryanhcode.sable.api.client.SubLevelBlockEntityRenderRegistry;
+import dev.ryanhcode.sable.sublevel.render.SubLevelCogwheelRenderPolicy;
 import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
@@ -40,7 +41,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -189,6 +189,8 @@ public abstract class SodiumWorldRendererMixin {
         // like vanilla's section compiler (culled, smooth-lit) and emit quads the way moving blocks do.
         final ModelBlockRenderer blockRenderer = new ModelBlockRenderer(
                 minecraft.options.ambientOcclusion().get(), true, minecraft.getBlockColors());
+        final SubLevelBlockEntityRenderExtension blockEntityPass =
+                (SubLevelBlockEntityRenderExtension) minecraft.levelRenderer;
         final BlockStateModelSet blockModels = minecraft.getModelManager().getBlockStateModelSet();
         final boolean cutoutLeaves = minecraft.options.cutoutLeaves().get();
         final float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true);
@@ -244,6 +246,12 @@ public abstract class SodiumWorldRendererMixin {
                         continue;
                     }
 
+                    if (mainCameraPass && blockEntityPass.sable$hasQueuedCogwheel(blockEntity)) {
+                        // The normal dispatcher will submit it with the plot transform and
+                        // any breaking overlay. Keep the immediate fallback for views
+                        // that did not queue that block entity.
+                        continue;
+                    }
                     final BlockPos blockPos = blockEntity.getBlockPos();
                     poseStack.pushPose();
                     // Subtract in double precision before storing the translation in
@@ -299,9 +307,9 @@ public abstract class SodiumWorldRendererMixin {
             if (blockState.isAir() || blockState.getRenderShape() != RenderShape.MODEL) {
                 continue;
             }
-            if (sable$isPlainCogwheel(blockState)) {
+            if (SubLevelCogwheelRenderPolicy.isPlainCogwheel(blockState)) {
                 final BlockEntity cogBe = this.level.getBlockEntity(blockPos);
-                if (cogBe != null && SubLevelBlockEntityRenderRegistry.hasRenderer(cogBe.getType())) {
+                if (SubLevelCogwheelRenderPolicy.hasDynamicRenderer(cogBe)) {
                     continue;
                 }
             }
@@ -330,13 +338,6 @@ public abstract class SodiumWorldRendererMixin {
             poseStack.popPose();
         }
         return mesh;
-    }
-
-    @Unique
-    private static boolean sable$isPlainCogwheel(final BlockState state) {
-        final var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        return id != null && id.getNamespace().equals("create")
-            && (id.getPath().equals("cogwheel") || id.getPath().equals("large_cogwheel"));
     }
 
     private static void putBakedQuad(

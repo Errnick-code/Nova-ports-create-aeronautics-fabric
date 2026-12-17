@@ -69,6 +69,8 @@ import java.util.List;
 public class WheelMountBlockEntity extends KineticBlockEntity implements BlockEntitySubLevelActor, Clearable, ClipboardCloneable {
     private static final MutableComponent SCROLL_OPTION_TITLE = OffroadLang.translate("scroll_option.suspension_strength").component();
     private static final double MAX_ALLOWED_EXTENSION = 0.65;
+    static final double WHEEL_AXLE_OFFSET = 22.0 / 16.0;
+    private static final double WHEEL_STEERING_ARM = 10.0 / 16.0;
     private static final double NO_WHEEL_EXTENSION = 0.5;
 
     private static final Collection<WheelMountBlockEntity> queuedWheelMounts = new ObjectOpenHashSet<>();
@@ -93,6 +95,7 @@ public class WheelMountBlockEntity extends KineticBlockEntity implements BlockEn
     private final Vector3d queuedForce = new Vector3d();
 
     private final ForceTotal forceTotal = new ForceTotal();
+    private final TireWallContact wallContact = new TireWallContact();
 
     public WheelMountBlockEntity(final BlockEntityType<?> type, final BlockPos pos, final BlockState state) {
         super(type, pos, state);
@@ -141,6 +144,7 @@ public class WheelMountBlockEntity extends KineticBlockEntity implements BlockEn
         final BlockPos blockPos = this.getBlockPos();
 
         if (tire == null) {
+            this.wallContact.clear();
             return;
         }
 
@@ -172,6 +176,19 @@ public class WheelMountBlockEntity extends KineticBlockEntity implements BlockEn
 
         final TerrainCastResult extensionToTerrain = this.computeMaxExtensionToTerrain(normalD, pose);
         final double maxExtension = extensionToTerrain.maxExtension();
+
+        final double halfWidth = TireWallContact.treadHalfWidth(item);
+        if (halfWidth > 0.0) {
+            final double axleDrop = Mth.clamp(maxExtension - radius, -0.45, MAX_ALLOWED_EXTENSION);
+            final double pivot = WHEEL_AXLE_OFFSET - WHEEL_STEERING_ARM;
+            final Vec3 arm = JOMLConversion.toMojang(this.getRotatedWheelAxis(facing.getUnitVec3i())).scale(WHEEL_STEERING_ARM);
+            final Vec3 axleCenter = blockPos.getCenter().add(
+                    facing.getStepX() * pivot, -axleDrop, facing.getStepZ() * pivot).add(arm);
+            this.wallContact.preventWallPenetration(
+                    this.level, pose, massData, handle, axleCenter, normalD, sideD, radius, halfWidth, timeStep);
+        } else {
+            this.wallContact.clear();
+        }
 
         this.extension = Mth.lerp(1.0, this.extension, maxExtension);
 

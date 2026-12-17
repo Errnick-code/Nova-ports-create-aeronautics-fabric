@@ -51,6 +51,7 @@
     "rope.LevelRendererMixin",
     "sable_render.ContraptionEntityRendererMixin",
     "sable_render.KineticBlockEntityRendererMixin",
+    "sable_render.LargeCogwheelVisualizationMixin",
     "sable_render.PlacementClientMixin",
     "sable_render.VisualizationManagerImplMixin",
     "search_alias.SessionSearchTreesMixin",
