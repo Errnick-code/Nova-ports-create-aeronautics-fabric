@@ -6,7 +6,7 @@ import com.sshakusora.waystonessable.WaystonesSable;
 import com.sshakusora.waystonessable.association.WaystoneBindingSavedData;
 import com.sshakusora.waystonessable.association.WaystoneBindingTracker;
 import com.sshakusora.waystonessable.association.WaystoneTargetIdentity;
-import com.sshakusora.waystonessable.mixin.waystones.WaystoneTeleportContextAccess;
+
 import com.sshakusora.waystonessable.spatial.SubLevelCoordinateTransforms;
 import com.sshakusora.waystonessable.spatial.SubLevelPlotLookup;
 import com.sshakusora.waystonessable.storage.SubLevelRestorer;

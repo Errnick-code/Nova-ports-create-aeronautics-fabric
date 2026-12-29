@@ -1,5 +1,6 @@
 package com.sshakusora.waystonessable.mixin.waystones;
 
+import com.sshakusora.waystonessable.teleport.WaystoneTeleportContextAccess;
 import net.blay09.mods.waystones.api.Waystone;
 import net.blay09.mods.waystones.core.WaystoneTeleportContextImpl;
 import org.spongepowered.asm.mixin.Mixin;

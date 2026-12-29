@@ -1,4 +1,4 @@
-package com.sshakusora.waystonessable.mixin.waystones;
+package com.sshakusora.waystonessable.teleport;
 
 import net.blay09.mods.waystones.api.Waystone;
 
