@@ -44,10 +44,6 @@ public class RopeStrandRenderer {
 
         final BlockPos ownerPos = be.getBlockPos();
 
-        final SuperByteBuffer middle = CachedBuffers.partialFacing(SimPartialModels.ROPE, AllBlocks.ROPE.defaultBlockState(), Direction.NORTH);
-        final SuperByteBuffer knot = CachedBuffers.partialFacing(SimPartialModels.ROPE_KNOT, AllBlocks.ROPE.defaultBlockState(), Direction.NORTH);
-        final VertexConsumer vb = buffer.getBuffer(RenderTypes.solidMovingBlock());
-
         final SubLevel subLevel = Sable.HELPER.getContaining(be);
         Pose3dc containingPose = null;
 
@@ -68,6 +64,12 @@ public class RopeStrandRenderer {
                 return;
             }
 
+            // Fetched only when a rope is actually drawn: the cache lookups and
+            // buffer acquisition ran on every connector/winch even without one.
+            final SuperByteBuffer middle = CachedBuffers.partialFacing(SimPartialModels.ROPE, AllBlocks.ROPE.defaultBlockState(), Direction.NORTH);
+            final SuperByteBuffer knot = CachedBuffers.partialFacing(SimPartialModels.ROPE_KNOT, AllBlocks.ROPE.defaultBlockState(), Direction.NORTH);
+            final VertexConsumer vb = buffer.getBuffer(RenderTypes.solidMovingBlock());
+
             final ObjectArrayList<RopeRenderPoint> ropeRenderPoints = buildRenderPoints(partialTick, points);
 
             if (ropeRenderPoints.isEmpty()) return;
@@ -75,6 +77,10 @@ public class RopeStrandRenderer {
             ps.pushPose();
             BlockPos lastLightPos = null;
             int lastWorldLight = 0;
+            double prevDirX = 0.0;
+            double prevDirY = 0.0;
+            double prevDirZ = 0.0;
+            boolean hasPrevDir = false;
             for (int i = 1; i < ropeRenderPoints.size(); i++) {
                 final RopeRenderPoint renderPoint0 = ropeRenderPoints.get(i - 1);
                 final RopeRenderPoint renderPoint1 = ropeRenderPoints.get(i);
@@ -82,6 +88,9 @@ public class RopeStrandRenderer {
                 final Quaternionf orientation = renderPoint0.orientation();
 
                 final double length = renderPoint1.position().distance(renderPoint0.position());
+                final double dirX = length > 1.0E-6 ? (renderPoint1.position().x - renderPos.x) / length : 0.0;
+                final double dirY = length > 1.0E-6 ? (renderPoint1.position().y - renderPos.y) / length : 0.0;
+                final double dirZ = length > 1.0E-6 ? (renderPoint1.position().z - renderPos.z) / length : 0.0;
 
                 // Light is sampled in untransformed (world) space, before the
                 // containing-pose projection below mutates renderPos.
@@ -105,7 +114,10 @@ public class RopeStrandRenderer {
                 ps.mulPose(orientation);
                 ps.translate(-0.5, -0.5, -0.5);
 
-                if (i > 1) {
+                // On a straight joint the knot bead sits inside the rope model;
+                // only draw it where the strand actually bends.
+                if (i > 1 && hasPrevDir && length > 1.0E-6
+                        && prevDirX * dirX + prevDirY * dirY + prevDirZ * dirZ < 0.985) {
                     knot.light(worldLight)
                             .renderInto(ps.last(), vb);
                 }
@@ -115,6 +127,12 @@ public class RopeStrandRenderer {
                 middle.light(worldLight)
                         .renderInto(ps.last(), vb);
                 ps.popPose();
+                if (length > 1.0E-6) {
+                    prevDirX = dirX;
+                    prevDirY = dirY;
+                    prevDirZ = dirZ;
+                    hasPrevDir = true;
+                }
             }
             ps.popPose();
 
