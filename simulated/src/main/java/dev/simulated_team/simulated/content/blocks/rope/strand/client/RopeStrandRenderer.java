@@ -35,6 +35,8 @@ import java.util.Objects;
 public class RopeStrandRenderer {
     public record RopeRenderPoint(Quaternionf orientation, Vector3d position) { }
 
+    private static final Vector3dc DOWN = new Vector3d(0, -1, 0);
+
     public static void render(final SmartBlockEntity be, final RopeStrandHolderBehavior ropeHolder, final float partialTick, final PoseStack ps, final MultiBufferSource buffer) {
 
         final Level level = be.getLevel();
@@ -57,8 +59,8 @@ public class RopeStrandRenderer {
 
         final float rad = 3.0f / 16.0f;
 
-        if (ropeHolder.ownsRope() && rope != null && ropeHolder.getClientStrand() != null) {
-            final ClientRopeStrand clientStrand = ropeHolder.getClientStrand();
+        if (ropeHolder.ownsRope() && rope != null) {
+            final ClientRopeStrand clientStrand = rope;
 
             final List<ClientRopePoint> points = clientStrand.getPoints();
 
@@ -71,14 +73,27 @@ public class RopeStrandRenderer {
             if (ropeRenderPoints.isEmpty()) return;
 
             ps.pushPose();
+            BlockPos lastLightPos = null;
+            int lastWorldLight = 0;
             for (int i = 1; i < ropeRenderPoints.size(); i++) {
                 final RopeRenderPoint renderPoint0 = ropeRenderPoints.get(i - 1);
                 final RopeRenderPoint renderPoint1 = ropeRenderPoints.get(i);
-                final Vector3d globalRenderPos = new Vector3d(renderPoint0.position());
                 final Vector3d renderPos = renderPoint0.position();
                 final Quaternionf orientation = renderPoint0.orientation();
 
                 final double length = renderPoint1.position().distance(renderPoint0.position());
+
+                // Light is sampled in untransformed (world) space, before the
+                // containing-pose projection below mutates renderPos.
+                final BlockPos pos = BlockPos.containing(renderPos.x, renderPos.y, renderPos.z);
+                final int worldLight;
+                if (pos.equals(lastLightPos)) {
+                    worldLight = lastWorldLight;
+                } else {
+                    worldLight = LevelRenderer.getLightCoords(level, pos);
+                    lastLightPos = pos;
+                    lastWorldLight = worldLight;
+                }
 
                 if (containingPose != null) {
                     containingPose.transformPositionInverse(renderPos);
@@ -89,8 +104,6 @@ public class RopeStrandRenderer {
                 ps.translate(renderPos.x - (ownerPos.getX()), renderPos.y - (ownerPos.getY()), renderPos.z - (ownerPos.getZ()));
                 ps.mulPose(orientation);
                 ps.translate(-0.5, -0.5, -0.5);
-                final BlockPos pos = BlockPos.containing(globalRenderPos.x, globalRenderPos.y, globalRenderPos.z);
-                final int worldLight = LevelRenderer.getLightCoords(level, pos);
 
                 if (i > 1) {
                     knot.light(worldLight)
@@ -167,56 +180,55 @@ public class RopeStrandRenderer {
 
     private static @NotNull ObjectArrayList<RopeRenderPoint> buildRenderPoints(final float partialTick, final List<ClientRopePoint> inputPoints) {
         final ObjectArrayList<RopeRenderPoint> ropeRenderPoints = new ObjectArrayList<>();
-        final ObjectArrayList<ClientRopePoint> points = new ObjectArrayList<>(inputPoints);
 
-        while (points.size() >= 2 && points.getFirst().position().distanceSquared(points.get(1).position()) < 1e-3) {
-            points.removeFirst();
+        int start = 0;
+        while (inputPoints.size() - start >= 2
+                && inputPoints.get(start).position().distanceSquared(inputPoints.get(start + 1).position()) < 1e-3) {
+            start++;
         }
 
-        if (points.size() <= 1) {
+        if (inputPoints.size() - start <= 1) {
             return new ObjectArrayList<>();
         }
 
-        final Vector3dc pointZeroPosition = points.get(0).renderPos(partialTick, new Vector3d());
-        final Vector3dc pointOnePosition = points.get(1).renderPos(partialTick, new Vector3d());
+        // Interpolated positions are computed once per point; the previous code
+        // re-interpolated every point up to three times per render.
+        final ObjectArrayList<Vector3d> positions = new ObjectArrayList<>(inputPoints.size() - start);
+        for (int i = start; i < inputPoints.size(); i++) {
+            positions.add(inputPoints.get(i).renderPos(partialTick, new Vector3d()));
+        }
 
-        final Vector3d normal = pointOnePosition.sub(pointZeroPosition, new Vector3d()).normalize();
+        final Vector3d normal = positions.get(1).sub(positions.get(0), new Vector3d()).normalize();
 
         final Quaternionf runningRotation;
         if (normal.dot(OrientedBoundingBox3d.UP) < 0) {
-            runningRotation = SimMathUtils.getQuaternionfFromVectorRotation(new Vector3d(0, -1, 0), normal);
+            runningRotation = SimMathUtils.getQuaternionfFromVectorRotation(DOWN, normal);
             runningRotation.rotateZ((float) Math.PI);
         } else {
-            runningRotation = SimMathUtils.getQuaternionfFromVectorRotation(new Vector3d(0, 1, 0), normal);
+            runningRotation = SimMathUtils.getQuaternionfFromVectorRotation(OrientedBoundingBox3d.UP, normal);
         }
 
-        ropeRenderPoints.add(new RopeRenderPoint(new Quaternionf(runningRotation), new Vector3d(pointZeroPosition)));
+        ropeRenderPoints.add(new RopeRenderPoint(new Quaternionf(runningRotation), positions.get(0)));
 
         final Vector3d runningNormal = new Vector3d();
 
-        final Vector3d bPos = new Vector3d();
-        final Vector3d aPos = new Vector3d();
-
-        for (int i = 2; i < points.size(); i++) {
-            final ClientRopePoint pointA = points.get(i - 1);
-            final ClientRopePoint pointB = points.get(i);
-
-            runningNormal.set(pointB.renderPos(partialTick, bPos))
-                    .sub(pointA.renderPos(partialTick, aPos))
+        for (int i = 2; i < positions.size(); i++) {
+            runningNormal.set(positions.get(i))
+                    .sub(positions.get(i - 1))
                     .normalize();
 
             if (runningNormal.dot(OrientedBoundingBox3d.UP) < -0.15) {
-                runningRotation.set(SimMathUtils.getQuaternionfFromVectorRotation(new Vector3d(0, -1, 0), runningNormal));
+                runningRotation.set(SimMathUtils.getQuaternionfFromVectorRotation(DOWN, runningNormal));
                 runningRotation.rotateZ((float) Math.PI);
             } else {
-                runningRotation.set(SimMathUtils.getQuaternionfFromVectorRotation(new Vector3d(0, 1, 0), runningNormal));
+                runningRotation.set(SimMathUtils.getQuaternionfFromVectorRotation(OrientedBoundingBox3d.UP, runningNormal));
             }
 
-            ropeRenderPoints.add(new RopeRenderPoint(new Quaternionf(runningRotation), pointA.renderPos(partialTick, new Vector3d())));
+            ropeRenderPoints.add(new RopeRenderPoint(new Quaternionf(runningRotation), positions.get(i - 1)));
             normal.set(runningNormal);
         }
 
-        ropeRenderPoints.add(new RopeRenderPoint(new Quaternionf(runningRotation), points.getLast().renderPos(partialTick, new Vector3d())));
+        ropeRenderPoints.add(new RopeRenderPoint(new Quaternionf(runningRotation), positions.getLast()));
         return ropeRenderPoints;
     }
 }
