@@ -2,6 +2,8 @@ package dev.simulated_team.simulated.compat.create;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.api.client.SubLevelBlockEntityRenderRegistry;
+import dev.ryanhcode.sable.mixinterface.sublevel_render.SubLevelBlockEntityRenderExtension;
 import dev.ryanhcode.sable.platform.SableLoaderPlatform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -56,6 +58,20 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
             return;
         }
 
+        // With Sodium, Sable's immediate pass already draws plot block entities
+        // registered with it (see SimulatedClient.registerSableImmediateRenderers).
+        // Running the legacy bridge here as well rendered rope connectors, winches
+        // and kinetica twice per frame. Standalone kinetics queued through the
+        // normal dispatcher are the exception: the immediate pass skips those.
+        if (SODIUM_IMMEDIATE_PASS
+                && state.blockEntity.hasLevel()
+                && state.blockEntity.getLevel() == Minecraft.getInstance().level
+                && Sable.HELPER.getContaining(state.blockEntity) != null
+                && SubLevelBlockEntityRenderRegistry.hasRenderer(state.blockEntity.getType())
+                && !sable$hasQueuedKinetic(state.blockEntity)) {
+            return;
+        }
+
         // Use the same context for both layer discovery and deferred replay:
         // otherwise the Flywheel guard can hide every layer on the first pass.
         RenderBridge.submit(poseStack, queue, (legacyPose, buffers) -> {
@@ -82,6 +98,11 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
 
     protected boolean shouldSkipLegacyRender(final T blockEntity) {
         return false;
+    }
+
+    private static boolean sable$hasQueuedKinetic(final net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        return Minecraft.getInstance().levelRenderer instanceof final SubLevelBlockEntityRenderExtension extension
+                && extension.sable$hasQueuedKinetic(blockEntity);
     }
 
     protected void renderSafe(final T blockEntity, final float partialTicks, final PoseStack poseStack,
