@@ -4,7 +4,7 @@ plugins {
 }
 
 base {
-    archivesName = "sable-fabric-${minecraft_version}"
+    archivesName = "Sable-${minecraft_version}"
 }
 
 java {
@@ -126,6 +126,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
+    archiveFileName = "Sable-${minecraft_version}+${project.version}.jar"
     from(rootProject.file('LICENSE.md')) { rename { 'LICENSE-aeronautics.md' } }
     from(project.file('LICENSE.md')) { rename { 'LICENSE-sable.md' } }
     from({ configurations.sableCompanionRuntimeCompat.collect { zipTree(it) } }) {

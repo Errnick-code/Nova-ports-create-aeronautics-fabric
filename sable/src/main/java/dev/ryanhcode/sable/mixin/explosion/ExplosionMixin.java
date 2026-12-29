@@ -89,6 +89,10 @@ public class ExplosionMixin {
                                                         @Share("explodedSet") final LocalRef<Set<BlockPos>> explodedSet) {
         final Explosion self = (Explosion) (Object) this;
 
+        if (explodedSet.get() == null) {
+            explodedSet.set(new ObjectOpenHashSet<>());
+        }
+
         if (!blockstate.isAir()) {
             return;
         }
@@ -121,13 +125,18 @@ public class ExplosionMixin {
             if (canExplodeBefore && (f < 0.0f || wind) && explodedSet.get().add(blockpos)) {
                 explodedSet.get().add(blockpos);
 
-                if (subLevel instanceof final ServerSubLevel serverSubLevel) {
-                    final SubLevelPhysicsSystem physicsSystem = ((ServerSubLevelContainer) container).physicsSystem();
-                    final RigidBodyHandle handle = physicsSystem.getPhysicsHandle(serverSubLevel);
+                if (subLevel instanceof final ServerSubLevel serverSubLevel && container instanceof final ServerSubLevelContainer serverContainer) {
+                    final SubLevelPhysicsSystem physicsSystem = serverContainer.physicsSystem();
+                    final RigidBodyHandle handle = physicsSystem == null ? null : physicsSystem.getPhysicsHandle(serverSubLevel);
 
-                    final Vec3 pos = blockpos.getCenter();
-                    final Vec3 force = pos.subtract(localExplosionPosition).normalize().scale(5.0);
-                    handle.applyImpulseAtPoint(pos, force);
+                    if (handle != null) {
+                        final Vec3 pos = blockpos.getCenter();
+                        final Vec3 delta = pos.subtract(localExplosionPosition);
+                        // A zero-length delta would normalize to NaN and poison the physics body.
+                        if (delta.lengthSqr() > 1.0E-8) {
+                            handle.applyImpulseAtPoint(pos, delta.normalize().scale(5.0));
+                        }
+                    }
                 }
             }
         }

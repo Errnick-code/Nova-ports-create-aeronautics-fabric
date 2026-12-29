@@ -34,31 +34,38 @@ import java.util.Map;
 public class EntityRenderDispatcherMixin {
 
     @Unique
-    private final Map<EntityRenderState, SableRenderData> sable$renderData = new IdentityHashMap<>();
+    private Map<EntityRenderState, SableRenderData> sable$renderData = new IdentityHashMap<>();
     @Unique
     private boolean sable$rotated = false;
+
+
+
     @Unique
     private Quaternionf sable$cameraOrientation;
 
     @Inject(method = "extractEntity", at = @At("RETURN"))
     private <E extends Entity> void sable$captureEntity(final E entity, final float partialTick, final CallbackInfoReturnable<EntityRenderState> cir) {
         final EntityRenderState renderState = cir.getReturnValue();
+        if (this.sable$renderData == null) {
+            this.sable$renderData = new IdentityHashMap<>();
+        }
         this.sable$adjustLeashes(entity, renderState);
 
         Quaternionf retainedOrientation = null;
-        if (!EntitySubLevelUtil.shouldKick(entity)) {
-            final ClientSubLevel subLevel = Sable.HELPER.getContainingClient(entity);
-            if (subLevel != null) {
-                // Retained entities (contraptions, seats, displays...) stay at plot coordinates. Place them
-                // with the sub-level's render pose here, before LevelRenderer subtracts the camera, so the
-                // float pose translation stays small and precise.
-                final Pose3dc renderPose = subLevel.renderPose(partialTick);
-                final Vec3 globalPos = renderPose.transformPosition(new Vec3(renderState.x, renderState.y, renderState.z));
-                renderState.x = globalPos.x;
-                renderState.y = globalPos.y;
-                renderState.z = globalPos.z;
-                retainedOrientation = new Quaternionf(renderPose.orientation());
-            }
+        // Entities whose client position is in plot coordinates (retained types
+        // always; kicked types whenever their last packet left them in the plot)
+        // must be placed with the render pose here, before LevelRenderer
+        // subtracts the camera, so the float pose translation stays small and
+        // precise. The submit-time eye offset alone proved unreliable for
+        // non-living entities in 26.1 (it depends on tracking state).
+        final ClientSubLevel subLevel = Sable.HELPER.getContainingClient(entity.position());
+        if (subLevel != null) {
+            final Pose3dc renderPose = subLevel.renderPose(partialTick);
+            final Vec3 globalPos = renderPose.transformPosition(new Vec3(renderState.x, renderState.y, renderState.z));
+            renderState.x = globalPos.x;
+            renderState.y = globalPos.y;
+            renderState.z = globalPos.z;
+            retainedOrientation = new Quaternionf(renderPose.orientation());
         }
 
         this.sable$renderData.put(renderState, new SableRenderData(entity, partialTick, retainedOrientation));
@@ -66,6 +73,9 @@ public class EntityRenderDispatcherMixin {
 
     @Inject(method = "submit", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V", shift = At.Shift.AFTER, ordinal = 0))
     private <S extends EntityRenderState> void sable$rotateEntity(final S renderState, final CameraRenderState cameraRenderState, final double x, final double y, final double z, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final CallbackInfo ci) {
+        if (this.sable$renderData == null) {
+            return;
+        }
         final SableRenderData renderData = this.sable$renderData.remove(renderState);
         if (renderData == null) {
             return;
@@ -95,7 +105,12 @@ public class EntityRenderDispatcherMixin {
         final Vec3 eyeOffset = entity.getEyePosition().subtract(entity.position());
 
         final Vec3 offset = Sable.HELPER.getEyePositionInterpolated(entity, partialTick).subtract(entity.getEyePosition(partialTick));
-        poseStack.translate(offset.x, offset.y, offset.z);
+        // mc26.1: same mixed-space guard as in shouldRender - a garbage offset
+        // from xo/pos in different coordinate spaces throws the entity
+        // millions of blocks away for that frame.
+        if (offset.lengthSqr() < 1.0E6) {
+            poseStack.translate(offset.x, offset.y, offset.z);
+        }
 
         poseStack.translate(eyeOffset.x, eyeOffset.y, eyeOffset.z);
         poseStack.mulPose(new Quaternionf(orientation));

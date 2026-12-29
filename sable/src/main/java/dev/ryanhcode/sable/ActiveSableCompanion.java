@@ -110,7 +110,9 @@ public class ActiveSableCompanion implements SableCompanion {
 
     @Override
     public @Nullable SubLevel getContaining(final Entity entity) {
-        final ChunkPos chunkPos = entity.chunkPosition();
+        // mc26.1 caches chunkPosition and super-raw moves can leave it stale;
+        // derive it from the live position instead.
+        final ChunkPos chunkPos = ChunkPos.containing(net.minecraft.core.BlockPos.containing(entity.position()));
         return this.getContaining(entity.level(), chunkPos.x(), chunkPos.z());
     }
 
@@ -467,7 +469,15 @@ public class ActiveSableCompanion implements SableCompanion {
 
     @Override
     public @NotNull Vec3 getEyePositionInterpolated(final Entity entity, final float partialTicks) {
-        final SubLevel trackingSubLevel = Sable.HELPER.getTrackingOrVehicleSubLevel(entity);
+        SubLevel trackingSubLevel = Sable.HELPER.getTrackingOrVehicleSubLevel(entity);
+
+        // mc26.1: non-living entities resting in a plot (items, boats, arrows)
+        // may never gain a tracking sub-level client-side, which left the
+        // render offset at the raw plot eye position and rendered them
+        // millions of blocks away. Fall back to the containing sub-level.
+        if (trackingSubLevel == null && entity.level().isClientSide()) {
+            trackingSubLevel = Sable.HELPER.getContainingClient(entity.position());
+        }
 
         if (trackingSubLevel instanceof final ClientSubLevel clientSubLevel) {
             final Vector3d startPos = new Vector3d(entity.xo, entity.yo + entity.getEyeHeight(), entity.zo);

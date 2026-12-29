@@ -246,6 +246,12 @@ public abstract class SodiumWorldRendererMixin {
                         continue;
                     }
 
+                    // Most block entities have no immediate renderer; skip the pose
+                    // push/translate and the light sample for those entirely.
+                    if (!SubLevelBlockEntityRenderRegistry.hasRenderer(blockEntity.getType())) {
+                        continue;
+                    }
+
                     if (mainCameraPass && blockEntityPass.sable$hasQueuedKinetic(blockEntity)) {
                         // The normal dispatcher will submit it with the plot transform and
                         // any breaking overlay. Keep the immediate fallback for views

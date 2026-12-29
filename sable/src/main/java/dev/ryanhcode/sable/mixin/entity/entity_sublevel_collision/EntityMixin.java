@@ -74,6 +74,10 @@ public abstract class EntityMixin implements EntityMovementExtension {
     @Unique
     private SubLevelEntityCollision.CollisionInfo sable$collisionInfo = null;
 
+
+
+
+
     @Shadow
     protected abstract Vec3 collide(Vec3 vec3);
 
@@ -232,9 +236,12 @@ public abstract class EntityMixin implements EntityMovementExtension {
 //                if (this.sable$trackStartUpDirection == null) this.sable$trackStartUpDirection = new Vector3d();
 //                this.sable$trackStartUpDirection.set(this.sable$collisionInfo.trackingLocalUpDirection);
 //            }
-        } else if (!(entity instanceof ServerPlayer)) {
-            this.sable$trackingSubLevel = null;
         }
+        // mc26.1: do not drop tracking on a single no-contact tick. Resting
+        // contact flickers verticalCollisionBelow every tick (gravity micro-
+        // penetration), and dropping tracking here flips the entity into plot
+        // residency, after which the client physics falls through the deck
+        // and the entity vanishes. Tracking is cleared by distance in tick.
 
 //        if (this.sable$trackingSubLevel == null) {
 //            this.sable$trackStartUpDirection = null;
@@ -323,8 +330,18 @@ public abstract class EntityMixin implements EntityMovementExtension {
         }
 
         if (this.sable$trackingSubLevel != null) {
-            if (this.sable$trackingSubLevel.isRemoved())
+            if (this.sable$trackingSubLevel.isRemoved()) {
                 this.sable$trackingSubLevel = null;
+            } else {
+                // Clear stale tracking only once well clear of the sub-level's
+                // world bounds (e.g. the entity left the deck for good).
+                final dev.ryanhcode.sable.companion.math.BoundingBox3dc bounds = this.sable$trackingSubLevel.boundingBox();
+                if (this.position.x < bounds.minX() - 8.0 || this.position.x > bounds.maxX() + 8.0
+                        || this.position.y < bounds.minY() - 8.0 || this.position.y > bounds.maxY() + 8.0
+                        || this.position.z < bounds.minZ() - 8.0 || this.position.z > bounds.maxZ() + 8.0) {
+                    this.sable$trackingSubLevel = null;
+                }
+            }
         }
 
         // Destroy us if we're in #sable:destroy_when_leaving_plot and we've left the plot

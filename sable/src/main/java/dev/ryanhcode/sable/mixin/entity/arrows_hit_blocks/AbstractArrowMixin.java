@@ -49,12 +49,31 @@ public abstract class AbstractArrowMixin extends Entity {
             return;
         }
 
-        final Vec3 localPosition = subLevel.logicalPose().transformPositionInverse(this.position());
-        final Vec3 diff = blockHitResult.getLocation().subtract(localPosition);
+        // The arrow may already be in plot coordinates (after a previous tick's
+        // transform) while the hit location comes back in world coordinates, or
+        // vice versa. Normalize both into plot space before diffing, otherwise
+        // the difference is a ~20-million-block vector that teleports the arrow
+        // into double-transformed coordinates where it never renders again.
+        final Vec3 arrowPos = this.position();
+        final Vec3 localPosition = Sable.HELPER.getContaining(this.level(), arrowPos) == subLevel
+                ? arrowPos
+                : subLevel.logicalPose().transformPositionInverse(arrowPos);
+        final Vec3 hitLocation = blockHitResult.getLocation();
+        final Vec3 localHit = Sable.HELPER.getContaining(this.level(), hitLocation) == subLevel
+                ? hitLocation
+                : subLevel.logicalPose().transformPositionInverse(hitLocation);
+        final Vec3 diff = localHit.subtract(localPosition);
 
         if (!this.level().isClientSide() && !this.isInGround()) {
             final Vec3 localImpulse = subLevel.logicalPose().transformNormalInverse(this.getDeltaMovement());
-            RigidBodyHandle.of((ServerSubLevel) subLevel).applyImpulseAtPoint(localPosition, localImpulse);
+            // A corrupted arrow velocity (e.g. plot/world mixups) must never reach
+            // the physics body: a giant or NaN impulse destroys the sub-level pose.
+            final double impulseLengthSqr = localImpulse.lengthSqr();
+            if (Double.isFinite(impulseLengthSqr) && impulseLengthSqr <= 100.0) {
+                RigidBodyHandle.of((ServerSubLevel) subLevel).applyImpulseAtPoint(localPosition, localImpulse);
+            } else {
+                Sable.LOGGER.warn("Skipping implausible arrow impulse {} from arrow at {}", localImpulse, localPosition);
+            }
         }
 
         differenceRef.set(diff);
@@ -71,7 +90,18 @@ public abstract class AbstractArrowMixin extends Entity {
             return;
         }
 
-        arrow.setDeltaMovement(difference);
+        // The difference is a small penetration-depth vector (hit point minus
+        // arrow-local position). Anything large means the hit location and the
+        // arrow position are in different coordinate spaces; feeding that into
+        // velocity creates a railgun arrow that corrupts sub-level collision.
+        // Clamp it back to a harmless bounce-off.
+        final double lenSqr = difference.lengthSqr();
+        if (!Double.isFinite(lenSqr) || lenSqr > 1.0) {
+            Sable.LOGGER.warn("Clamping implausible arrow difference {} at {}", difference, this.position());
+            arrow.setDeltaMovement(lenSqr > 1.0E-8 ? difference.normalize().scale(0.05) : Vec3.ZERO);
+        } else {
+            arrow.setDeltaMovement(difference);
+        }
 
         final Vec3 vec3 = this.getDeltaMovement();
         final double d = vec3.horizontalDistance();

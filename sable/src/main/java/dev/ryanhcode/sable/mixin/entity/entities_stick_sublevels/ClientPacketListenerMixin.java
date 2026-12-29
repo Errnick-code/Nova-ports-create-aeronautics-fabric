@@ -138,10 +138,22 @@ public abstract class ClientPacketListenerMixin {
             return true;
         }
 
+
+
+
+
         if (subLevel != null && !actuallyInSubLevel) {
             if (!(entity instanceof LivingEntity)) {
                 pos = subLevel.logicalPose().transformPosition(pos);
-                entity.moveOrInterpolateTo(pos, pYRot, pXRot);
+                // mc26.1: interpolating from the plot-space spawn position to the
+                // world position crawls through millions of coordinates (and
+                // re-targeting packets keep resetting it), leaving items/boats
+                // effectively invisible. Snap instead, like the legacy lerpTo
+                // effectively did for handler-less entities.
+                if (entity.getInterpolation() != null) {
+                    entity.getInterpolation().cancel();
+                }
+                entity.snapTo(pos, pYRot, pXRot);
                 return true;
             }
 
@@ -165,10 +177,16 @@ public abstract class ClientPacketListenerMixin {
         } else {
             final SubLevel existingSubLevel = Sable.HELPER.getContaining(this.level, entity.position());
 
+            boolean converted = false;
             if (subLevel != null && actuallyInSubLevel && existingSubLevel != subLevel) {
                 entity.setPos(subLevel.logicalPose().transformPositionInverse(entity.position()));
+                converted = true;
             } else if (existingSubLevel != null && subLevel == null) {
                 entity.setPos(existingSubLevel.logicalPose().transformPosition(entity.position()));
+                converted = true;
+            }
+            if (converted && entity.getInterpolation() != null) {
+                entity.getInterpolation().cancel();
             }
 
             final boolean result = vanillaCall.getAsBoolean();

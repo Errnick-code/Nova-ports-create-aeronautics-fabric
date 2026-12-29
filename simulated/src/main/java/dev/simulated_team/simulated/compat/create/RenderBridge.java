@@ -6,14 +6,17 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 
+import java.util.ArrayDeque;
 import java.util.LinkedHashSet;
-import java.util.Set;
 import java.util.function.BiConsumer;
 
 public final class RenderBridge {
     private static final ThreadLocal<Boolean> DISCOVERING_LAYERS =
             ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<RenderType> ACTIVE_LAYER = new ThreadLocal<>();
+    // Reused layer-discovery sets (render thread; nested submits borrow another).
+    private static final ThreadLocal<ArrayDeque<LinkedHashSet<RenderType>>> LAYER_SET_POOL =
+            ThreadLocal.withInitial(ArrayDeque::new);
 
     private static final VertexConsumer DISCARDING_CONSUMER = new VertexConsumer() {
         @Override
@@ -73,17 +76,28 @@ public final class RenderBridge {
     }
 
     public static void submit(final PoseStack poseStack, final SubmitNodeCollector queue, final BiConsumer<PoseStack, MultiBufferSource> renderer) {
-        final Set<RenderType> layers = new LinkedHashSet<>();
+        final ArrayDeque<LinkedHashSet<RenderType>> pool = LAYER_SET_POOL.get();
+        LinkedHashSet<RenderType> layers = pool.poll();
+        if (layers == null) {
+            layers = new LinkedHashSet<>();
+        }
+        final LinkedHashSet<RenderType> usedLayers = layers;
         DISCOVERING_LAYERS.set(true);
         try {
             renderer.accept(new PoseStack(), layer -> {
-                layers.add(layer);
+                usedLayers.add(layer);
                 return DISCARDING_CONSUMER;
             });
+        } catch (RuntimeException | Error e) {
+            usedLayers.clear();
+            pool.offer(usedLayers);
+            throw e;
         } finally {
             DISCOVERING_LAYERS.remove();
         }
+        layers = usedLayers;
 
+        try {
         for (final RenderType layer : layers) {
             queue.submitCustomGeometry(poseStack, layer, (pose, consumer) -> {
                 final PoseStack legacyPose = new PoseStack();
@@ -104,6 +118,10 @@ public final class RenderBridge {
                     }
                 }
             });
+        }
+        } finally {
+            layers.clear();
+            pool.offer(layers);
         }
     }
 }
