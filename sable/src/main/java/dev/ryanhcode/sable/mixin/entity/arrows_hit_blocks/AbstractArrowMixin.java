@@ -1,8 +1,7 @@
 package dev.ryanhcode.sable.mixin.entity.arrows_hit_blocks;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.llamalad7.mixinextras.sugar.Share;
-import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.entity.EntitySubLevelUtil;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
@@ -37,79 +36,48 @@ public abstract class AbstractArrowMixin extends Entity {
         super(entityType, level);
     }
 
-    @Redirect(method = "onHitBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/arrow/AbstractArrow;setPos(Lnet/minecraft/world/phys/Vec3;)V"))
-    private void sable$setPos(final AbstractArrow arrow,
-                              final Vec3 position,
-                              @Local(argsOnly = true) final BlockHitResult blockHitResult,
-                              @Share("difference") final LocalRef<Vec3> differenceRef) {
-        final SubLevel subLevel = Sable.HELPER.getContaining(this.level(), blockHitResult.getLocation());
+    // The clip result must keep its plot location for block callbacks. Both
+    // the entity search and the effects sweep, however, start in world space.
+    @ModifyExpressionValue(method = "stepMoveAndHit", at = {
+            @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/BlockHitResult;getLocation()Lnet/minecraft/world/phys/Vec3;"),
+            @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/HitResult;getLocation()Lnet/minecraft/world/phys/Vec3;")
+    }, require = 2)
+    private Vec3 sable$flightEndpoint(final Vec3 endpoint,
+                                      @Local(argsOnly = true) final BlockHitResult blockHit) {
+        if (!endpoint.equals(blockHit.getLocation())) return endpoint;
+        final SubLevel plot = Sable.HELPER.getContaining(this.level(), endpoint);
+        if (plot == null || plot.getPlot().contains(this.position())) return endpoint;
+        return plot.logicalPose().transformPosition(endpoint);
+    }
 
-        if (subLevel == null) {
+    @Redirect(method = "onHitBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/arrow/AbstractArrow;setPos(Lnet/minecraft/world/phys/Vec3;)V"))
+    private void sable$setPos(final AbstractArrow arrow, final Vec3 position,
+                              @Local(argsOnly = true) final BlockHitResult blockHitResult) {
+        // In 26.1.2 stepMoveAndHit already moved the arrow to the impact.
+        // Never inverse-transform the current position or use a coordinate
+        // difference as velocity. Vanilla zeros the velocity after setPos.
+        final Vec3 hit = blockHitResult.getLocation();
+        final SubLevel plot = Sable.HELPER.getContaining(this.level(), hit);
+        if (plot == null) {
             arrow.setPos(position);
             return;
         }
 
-        // The arrow may already be in plot coordinates (after a previous tick's
-        // transform) while the hit location comes back in world coordinates, or
-        // vice versa. Normalize both into plot space before diffing, otherwise
-        // the difference is a ~20-million-block vector that teleports the arrow
-        // into double-transformed coordinates where it never renders again.
-        final Vec3 arrowPos = this.position();
-        final Vec3 localPosition = Sable.HELPER.getContaining(this.level(), arrowPos) == subLevel
-                ? arrowPos
-                : subLevel.logicalPose().transformPositionInverse(arrowPos);
-        final Vec3 hitLocation = blockHitResult.getLocation();
-        final Vec3 localHit = Sable.HELPER.getContaining(this.level(), hitLocation) == subLevel
-                ? hitLocation
-                : subLevel.logicalPose().transformPositionInverse(hitLocation);
-        final Vec3 diff = localHit.subtract(localPosition);
-
-        if (!this.level().isClientSide() && !this.isInGround()) {
-            final Vec3 localImpulse = subLevel.logicalPose().transformNormalInverse(this.getDeltaMovement());
-            // A corrupted arrow velocity (e.g. plot/world mixups) must never reach
-            // the physics body: a giant or NaN impulse destroys the sub-level pose.
-            final double impulseLengthSqr = localImpulse.lengthSqr();
+        final Vec3 localVelocity = plot.logicalPose().transformNormalInverse(arrow.getDeltaMovement());
+        if (plot instanceof ServerSubLevel serverPlot && !this.isInGround()) {
+            final double impulseLengthSqr = localVelocity.lengthSqr();
             if (Double.isFinite(impulseLengthSqr) && impulseLengthSqr <= 100.0) {
-                RigidBodyHandle.of((ServerSubLevel) subLevel).applyImpulseAtPoint(localPosition, localImpulse);
-            } else {
-                Sable.LOGGER.warn("Skipping implausible arrow impulse {} from arrow at {}", localImpulse, localPosition);
+                RigidBodyHandle.of(serverPlot).applyImpulseAtPoint(hit, localVelocity);
             }
         }
-
-        differenceRef.set(diff);
-        arrow.setPos(localPosition.subtract(diff.normalize().scale(0.05F)));
-    }
-
-    @Redirect(method = "onHitBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/arrow/AbstractArrow;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-    private void sable$setDeltaMovement(final AbstractArrow arrow,
-                                        final Vec3 movement,
-                                        @Share("difference") final LocalRef<Vec3> differenceRef) {
-        final Vec3 difference = differenceRef.get();
-        if (difference == null) {
-            arrow.setDeltaMovement(movement);
-            return;
+        final Vec3 direction = localVelocity.normalize();
+        arrow.setPos(hit.subtract(direction.scale(0.05F)));
+        if (direction.lengthSqr() > 0) {
+            this.setXRot((float) Math.toDegrees(Mth.atan2(direction.y, direction.horizontalDistance())));
+            this.setYRot((float) Math.toDegrees(Mth.atan2(direction.x, direction.z)));
+            this.yRotO = this.getYRot();
+            this.xRotO = this.getXRot();
         }
-
-        // The difference is a small penetration-depth vector (hit point minus
-        // arrow-local position). Anything large means the hit location and the
-        // arrow position are in different coordinate spaces; feeding that into
-        // velocity creates a railgun arrow that corrupts sub-level collision.
-        // Clamp it back to a harmless bounce-off.
-        final double lenSqr = difference.lengthSqr();
-        if (!Double.isFinite(lenSqr) || lenSqr > 1.0) {
-            Sable.LOGGER.warn("Clamping implausible arrow difference {} at {}", difference, this.position());
-            arrow.setDeltaMovement(lenSqr > 1.0E-8 ? difference.normalize().scale(0.05) : Vec3.ZERO);
-        } else {
-            arrow.setDeltaMovement(difference);
-        }
-
-        final Vec3 vec3 = this.getDeltaMovement();
-        final double d = vec3.horizontalDistance();
-        this.setXRot((float) (Mth.atan2(vec3.y, d) * 57.2957763671875));
-        this.setYRot((float) (Mth.atan2(vec3.x, vec3.z) * 57.2957763671875));
-
-        this.yRotO = this.getYRot();
-        this.xRotO = this.getXRot();
     }
 
     @Inject(method = "startFalling", at = @At("TAIL"))

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.ryanhcode.sable.ActiveSableCompanion;
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.api.entity.EntitySubLevelUtil;
 import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
@@ -344,11 +345,13 @@ public abstract class EntityMixin implements EntityMovementExtension {
             }
         }
 
-        // Destroy us if we're in #sable:destroy_when_leaving_plot and we've left the plot
+        // Entities leaving the plot (pushed off the deck) transition into the
+        // world instead of falling through plot space forever: kick them out
+        // through the sub-level pose once their bounds leave the plot volume.
         if (containingSubLevel != null) {
             if (!this.getBoundingBox().intersects(containingSubLevel.getPlot().getBoundingBox().toAABB().inflate(1.0)) && this.getType().builtInRegistryHolder().is(SableTags.DESTROY_WHEN_LEAVING_PLOT)) {
-                if (this.level() instanceof ServerLevel serverLevel) {
-                    this.kill(serverLevel);
+                if (this.level() instanceof ServerLevel) {
+                    EntitySubLevelUtil.kickEntity(containingSubLevel, (Entity) (Object) this);
                 }
             }
         }

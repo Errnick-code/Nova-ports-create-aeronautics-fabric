@@ -485,7 +485,6 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
         // caller mixed plot/world frames; the resulting torque would destroy
         // the body. Skip such impulses instead of corrupting the sub-level.
         if (!Double.isFinite(dx + dy + dz) || dx * dx + dy * dy + dz * dz > 1.0E6) {
-            Sable.LOGGER.warn("Skipping implausible impulse at {} (center of mass {})", position, centerOfMass);
             return;
         }
         Rapier3D.applyForce(this.scene.handle(), Rapier3D.getID(body), dx, dy, dz, force.x(), force.y(), force.z(), true);

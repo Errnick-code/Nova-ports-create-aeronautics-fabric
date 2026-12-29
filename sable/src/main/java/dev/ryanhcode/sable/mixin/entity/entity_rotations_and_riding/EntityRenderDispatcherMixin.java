@@ -52,12 +52,9 @@ public class EntityRenderDispatcherMixin {
         this.sable$adjustLeashes(entity, renderState);
 
         Quaternionf retainedOrientation = null;
-        // Entities whose client position is in plot coordinates (retained types
-        // always; kicked types whenever their last packet left them in the plot)
-        // must be placed with the render pose here, before LevelRenderer
-        // subtracts the camera, so the float pose translation stays small and
-        // precise. The submit-time eye offset alone proved unreliable for
-        // non-living entities in 26.1 (it depends on tracking state).
+        // Plot-space entities must be placed with the render pose here, before
+        // LevelRenderer subtracts the camera. The submit-time eye offset alone
+        // proved unreliable for non-living entities in 26.1.
         final ClientSubLevel subLevel = Sable.HELPER.getContainingClient(entity.position());
         if (subLevel != null) {
             final Pose3dc renderPose = subLevel.renderPose(partialTick);
@@ -66,6 +63,7 @@ public class EntityRenderDispatcherMixin {
             renderState.y = globalPos.y;
             renderState.z = globalPos.z;
             retainedOrientation = new Quaternionf(renderPose.orientation());
+            this.sable$transformMinecartState(renderState, renderPose);
         }
 
         this.sable$renderData.put(renderState, new SableRenderData(entity, partialTick, retainedOrientation));
@@ -130,6 +128,27 @@ public class EntityRenderDispatcherMixin {
             }
             poseStack.popPose();
             this.sable$rotated = false;
+        }
+    }
+
+    // Minecart rail/render positions are computed from the pre-transform plot
+    // position during extract and must follow the state into world coordinates.
+    @Unique
+    private void sable$transformMinecartState(final EntityRenderState renderState, final Pose3dc renderPose) {
+        if (!(renderState instanceof net.minecraft.client.renderer.entity.state.MinecartRenderState minecartState)) {
+            return;
+        }
+        if (minecartState.renderPos != null) {
+            minecartState.renderPos = renderPose.transformPosition(minecartState.renderPos);
+        }
+        if (minecartState.posOnRail != null) {
+            minecartState.posOnRail = renderPose.transformPosition(minecartState.posOnRail);
+        }
+        if (minecartState.frontPos != null) {
+            minecartState.frontPos = renderPose.transformPosition(minecartState.frontPos);
+        }
+        if (minecartState.backPos != null) {
+            minecartState.backPos = renderPose.transformPosition(minecartState.backPos);
         }
     }
 

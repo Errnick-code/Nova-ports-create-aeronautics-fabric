@@ -469,15 +469,7 @@ public class ActiveSableCompanion implements SableCompanion {
 
     @Override
     public @NotNull Vec3 getEyePositionInterpolated(final Entity entity, final float partialTicks) {
-        SubLevel trackingSubLevel = Sable.HELPER.getTrackingOrVehicleSubLevel(entity);
-
-        // mc26.1: non-living entities resting in a plot (items, boats, arrows)
-        // may never gain a tracking sub-level client-side, which left the
-        // render offset at the raw plot eye position and rendered them
-        // millions of blocks away. Fall back to the containing sub-level.
-        if (trackingSubLevel == null && entity.level().isClientSide()) {
-            trackingSubLevel = Sable.HELPER.getContainingClient(entity.position());
-        }
+        final SubLevel trackingSubLevel = Sable.HELPER.getTrackingOrVehicleSubLevel(entity);
 
         if (trackingSubLevel instanceof final ClientSubLevel clientSubLevel) {
             final Vector3d startPos = new Vector3d(entity.xo, entity.yo + entity.getEyeHeight(), entity.zo);
