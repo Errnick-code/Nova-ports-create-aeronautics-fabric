@@ -66,7 +66,18 @@ public class SmartBlockEntityRenderer<T extends net.minecraft.world.level.block.
                 renderSafe(state.blockEntity, state.partialTicks, legacyPose,
                         buffers, state.lightCoords, OverlayTexture.NO_OVERLAY);
             }
-        });
+        }, new RenderBridge.LayerCacheKey(this, state.blockEntity.getType(),
+                state.blockEntity.getLevel() != null ? state.blockEntity.getBlockState() : null,
+                layerCacheDiscriminator(state.blockEntity, state.partialTicks)));
+    }
+
+    /**
+     * Extra key part for the RenderBridge layer cache, for renderers whose layer
+     * set depends on block-entity state the block state does not capture
+     * (shader-pack mode, signal strength, ...). Null when the block state is enough.
+     */
+    protected Object layerCacheDiscriminator(final T blockEntity, final float partialTicks) {
+        return null;
     }
 
     protected boolean shouldSkipLegacyRender(final T blockEntity) {
