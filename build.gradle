@@ -52,6 +52,7 @@ configureModProject(project(':sable'), 'sable')
 configureModProject(project(':simulated'), 'simulated')
 configureModProject(project(':offroad'), 'offroad')
 configureModProject(project(':aeronautics'), 'aeronautics')
+configureModProject(project(':waystonessable'), 'waystonessable')
 
 // Distribution mirrors upstream: two mods.
 //   1. Sable            - standalone physics library mod (":sable:jar").
@@ -116,9 +117,9 @@ tasks.register('buildBundledJar', Jar) {
     }
 }
 
-// The two distributable mods, as upstream: standalone Sable + bundled Create Aeronautics.
+// The distributable mods: standalone Sable + bundled Create Aeronautics + Waystones: Sable addon.
 tasks.register('buildMods') {
     group = 'build'
-    description = 'Builds both distributable mods: standalone Sable and bundled Create Aeronautics.'
-    dependsOn ':sable:jar', 'buildBundledJar'
+    description = 'Builds the distributable mods: standalone Sable, bundled Create Aeronautics, and the Waystones: Sable addon.'
+    dependsOn ':sable:jar', 'buildBundledJar', ':waystonessable:jar'
 }
