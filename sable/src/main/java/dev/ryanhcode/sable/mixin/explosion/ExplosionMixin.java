@@ -1,5 +1,7 @@
 package dev.ryanhcode.sable.mixin.explosion;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
@@ -64,6 +66,36 @@ public class ExplosionMixin {
     @Inject(method = "calculateExplodedPositions", at = @At("HEAD"))
     private void sable$preExplode(final CallbackInfoReturnable<List<BlockPos>> cir, @Share("explodedSet") final LocalRef<Set<BlockPos>> explodedSet) {
         explodedSet.set(new ObjectOpenHashSet<>());
+    }
+
+    // ServerLevelMixin projects the explosion center out of sub-levels into world
+    // space, but entity bounding boxes stay in plot space (tens of millions of
+    // blocks away). Vanilla's clip handles the mismatch, but Lithium's
+    // replacement raycast in this method marches block-by-block between the two
+    // spaces, creating a chunk per step until the watchdog kills the server.
+    // Bring the center into the entity's space before the raycast runs.
+    @WrapMethod(method = "getSeenPercent")
+    private static float sable$projectSeenPercentCenter(final Vec3 center, final Entity entity, final Operation<Float> original) {
+        final SubLevel entitySubLevel = Sable.HELPER.getContaining(entity.level(), entity.position());
+        final Vec3 localCenter;
+        if (entitySubLevel != null) {
+            if (Sable.HELPER.getContaining(entity.level(), center) == entitySubLevel) {
+                return original.call(center, entity);
+            }
+            final Vec3 worldCenter = Sable.HELPER.projectOutOfSubLevel(entity.level(), center);
+            localCenter = entitySubLevel.logicalPose().transformPositionInverse(worldCenter);
+        } else if (Sable.HELPER.getContaining(entity.level(), center) != null) {
+            localCenter = Sable.HELPER.projectOutOfSubLevel(entity.level(), center);
+        } else {
+            return original.call(center, entity);
+        }
+
+        // Belt and braces: a residual space mismatch must never send the
+        // raycast across the level one chunk creation at a time.
+        if (localCenter.distanceToSqr(entity.position()) > 1_000_000.0D) {
+            return 0.0F;
+        }
+        return original.call(localCenter, entity);
     }
 
     @Inject(method = "calculateExplodedPositions", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/ExplosionDamageCalculator;getBlockExplosionResistance(Lnet/minecraft/world/level/Explosion;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Ljava/util/Optional;"), locals = LocalCapture.CAPTURE_FAILHARD)
